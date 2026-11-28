@@ -152,6 +152,87 @@ GrB_Info idr_get_on_demand(GrB_Matrix *result, const IdrGraph *graph,
 						   GrB_Matrix under_approx, GrB_Matrix over_approx,
 						   bool parity_d, bool valueflow, bool filter_empty);
 
+/**
+ * @brief Opaque execution context for repeated on-demand pair queries.
+ */
+typedef struct IdrOnDemandContext IdrOnDemandContext;
+
+/**
+ * @brief Initializes a persistent on-demand context for a given graph and analysis
+ * configuration.
+ *
+ * @param[out] ctx           Context structure to initialize.
+ * @param[in]  graph         Input graph.
+ * @param[in]  valueflow     If `true`, apply value-flow specific constraints.
+ * @param[in]  filter_empty  If `true`, filter empty parenthesis/bracket pairs during
+ *                           graph construction.
+ *
+ * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
+ */
+GrB_Info idr_on_demand_context_init(IdrOnDemandContext **ctx, const IdrGraph *graph,
+									bool valueflow, bool filter_empty);
+
+/**
+ * @brief Frees all resources associated with an `IdrOnDemandContext`.
+ *
+ * @param[in,out] ctx  Context structure to destroy.
+ */
+void idr_on_demand_context_free(IdrOnDemandContext **ctx);
+
+/**
+ * @brief Computes on-demand CFL-reachability for a specific set of target vertex
+ * pairs using a persistent context to reuse cached refinement results.
+ *
+ * Unlike `idr_get_on_demand`, which derives candidate pairs from the difference
+ * between an over- and under-approximation, this function directly verifies only the
+ * vertex pairs specified in `target_pairs`.
+ *
+ * @param[out]    result        On success, a newly allocated `GrB_Matrix` (n × n,
+ *                              `GrB_BOOL`) containing the confirmed reachable pairs
+ *                              from `target_pairs`.
+ * @param[in,out] ctx           Initialized `IdrOnDemandContext` holding caches and
+ *                              graph components.
+ * @param[in]     target_pairs  Boolean matrix (`n × n`, `GrB_BOOL`) specifying the
+ *                              vertex pairs `(src, tgt)` of interest.
+ * @param[in]     parity_d      If `true`, execute only the first refinement phase
+ *                              (PARD). If `false`, execute both phases (COMD).
+ *
+ * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
+ */
+GrB_Info idr_get_on_demand_pairs_cached(GrB_Matrix *result, IdrOnDemandContext *ctx,
+										GrB_Matrix target_pairs, bool parity_d);
+
+/**
+ * @brief Computes on-demand CFL-reachability for a specific set of target vertex
+ * pairs.
+ *
+ * Unlike `idr_get_on_demand`, which derives candidate pairs from the difference
+ * between an over- and under-approximation, this function directly verifies only the
+ * vertex pairs specified in `target_pairs`.
+ *
+ * This is a stateless wrapper that creates a temporary `IdrOnDemandContext` for a
+ * single call and frees it upon completion. When issuing multiple queries on the
+ * same graph, prefer `idr_get_on_demand_pairs_cached` to reuse component
+ * decomposition and refinement caches across calls.
+ *
+ * @param[out] result        On success, a newly allocated `GrB_Matrix` (n × n,
+ *                           `GrB_BOOL`) containing the confirmed reachable pairs
+ *                           from `target_pairs`.
+ * @param[in]  graph         Original input graph.
+ * @param[in]  target_pairs  Boolean matrix (`n × n`, `GrB_BOOL`) specifying the
+ *                           vertex pairs `(src, tgt)` of interest.
+ * @param[in]  parity_d      If `true`, execute only the first refinement phase
+ *                           (PARD). If `false`, execute both phases (COMD).
+ * @param[in]  valueflow     If `true`, apply value-flow specific constraints.
+ * @param[in]  filter_empty  If `true`, filter empty parenthesis/bracket pairs during
+ *                           graph construction.
+ *
+ * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
+ */
+GrB_Info idr_get_on_demand_pairs(GrB_Matrix *result, const IdrGraph *graph,
+								 GrB_Matrix target_pairs, bool parity_d,
+								 bool valueflow, bool filter_empty);
+
 #if defined(__cplusplus)
 }
 #endif
