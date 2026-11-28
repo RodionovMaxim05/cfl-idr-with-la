@@ -203,6 +203,53 @@ MRGrammar_t dyck_alpha_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 										   bool has_normal, int64_t k);
 
 /**
+ * Creates an Alpha grammar that accepts partially balanced parenthesis
+ * sequences while approximating brackets.
+ *
+ * Used as the Alpha grammar in the baseline **ALIAS** method.
+ *
+ * Unlike [dyckAlphaGrammar], which requires all parentheses to be strictly
+ * balanced, this grammar accepts valid alias paths consisting of an ascent
+ * along unmatched closing parentheses (`)_i`) followed by a descent along
+ * unmatched opening parentheses (`(_i`), interleaved with balanced `(_i ... )_i`
+ * blocks, while accepting any bracket symbol individually.
+ *
+ * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ *
+ * @return A fully initialized Alpha `MRGrammar_t` for alias analysis,
+ *         or a zeroed struct on allocation failure.
+ */
+MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
+												  bool has_normal);
+
+/**
+ * Creates a partially balanced Alpha grammar with k-parity conditions for
+ * enhanced precision.
+ *
+ * Special cases by k:
+ * - k=1 → used in method **ALIAS_PARITY**
+ * - k=2 → used in method **ALIAS_PARITY2**
+ *
+ * This grammar extends [partiallyBalancedDyckAlphaGrammar] by tracking the
+ * parity of bracket counts across k groups while preserving partially balanced
+ * parenthesis matching.
+ *
+ * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] k           Number of parity groups (1 ≤ k ≤ n_bra).
+ *
+ * @return A fully initialized partially balanced Alpha `MRGrammar_t` with
+ *         parity tracking, or a zeroed struct on allocation failure.
+ */
+MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(int64_t n_par,
+														   int64_t n_bra,
+														   bool has_normal,
+														   int64_t k);
+
+/**
  * Creates a Beta grammar that precisely tracks brackets but approximates
  * parentheses.
  *
@@ -289,3 +336,26 @@ MRGrammar_t dyck_beta_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 MRGrammar_t dyck_beta_grammar_k_parity_exclude(int64_t n_par, int64_t n_bra,
 											   bool has_normal, int64_t k,
 											   int64_t ex_par);
+
+/**
+ * Creates a Beta grammar that symmetrically tracks brackets in both directions
+ * while approximating parentheses.
+ *
+ * Used as the Beta grammar in the **ALIAS**, **ALIAS_PARITY**, and
+ * **ALIAS_PARITY2** methods.
+ *
+ * Unlike [dyckBetaGrammar], which only matches `[_i ... ]_i` pairs, this
+ * grammar extends Beta mutual refinement to bidirectional alias paths by:
+ * 1. Symmetrically matching brackets in both orders (`[_i ... ]_i` and
+ *    `]_i ... [_i`)
+ * 2. Approximating parentheses (accepting any parenthesis symbol individually)
+ *
+ * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ *
+ * @return A fully initialized symmetric Beta `MRGrammar_t` for alias analysis,
+ *         or a zeroed struct on allocation failure.
+ */
+MRGrammar_t symmetric_dyck_beta_grammar(int64_t n_par, int64_t n_bra,
+										bool has_normal);

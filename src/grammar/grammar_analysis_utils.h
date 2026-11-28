@@ -99,16 +99,21 @@ MRGrammar_t get_exclude_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
  * parameter, which determines the specific language class to analyze.
  *
  * The grammar type keys correspond to the article designations as follows:
- * - `IDR_PARITY`  → PAR (`D_par(Σ_α, Σ_β)`, k=1)
- * - `IDR_PARITY2` → PAR2 (`D_par²(Σ_α, Σ_β)`, k=2)
- * - `IDR_PARITYK` → PARk (`D_parᵏ(Σ_α, Σ_β)`, parameterized)
- * - `IDR_SE`      → PAR2E (`D⁺_par²(Σ_α, Σ_β)`, k=2 + valid endpoints)
- * - `IDR_PROJECT` → PARUnl — uses PAR grammar; the unlabeled-graph transformation
- *                   is applied externally in `mutualRefinement` via `getProjectSppf`
- * - `IDR_EXCLUDE` → PARErase — uses PAR grammar; label-erasing iteration
- *                   is applied externally in `mutualRefinement` via `getExcludeSppf`
- * - `IDR_ALL`     → COM (PAR2E grammar)
- * - `IDR_DEFAULT` → Standard mutual-refinement base grammar
+ * - `IDR_PARITY`       → PAR (`D_par(Σ_α, Σ_β)`, k=1)
+ * - `IDR_PARITY2`      → PAR2 (`D_par²(Σ_α, Σ_β)`, k=2)
+ * - `IDR_PARITYK`      → PARk (`D_parᵏ(Σ_α, Σ_β)`, parameterized)
+ * - `IDR_SE`           → PAR2E (`D⁺_par²(Σ_α, Σ_β)`, k=2 + valid endpoints)
+ * - `IDR_PROJECT`      → PARUnl — uses PAR grammar; the unlabeled-graph
+ *                        transformation is applied externally in `mutualRefinement`
+ *                        via `getProjectSppf`
+ * - `IDR_EXCLUDE`      → PARErase — uses PAR grammar; label-erasing iteration
+ *                        is applied externally in `mutualRefinement` via
+ *                        `getExcludeSppf`
+ * - `IDR_ALL`          → COM (PAR2E grammar)
+ * - `IDR_ALIAS`        → Baseline partially balanced Alpha grammar
+ * - `IDR_ALIAS_PARITY` → Partially balanced Alpha grammar with bracket parity (k=1)
+ * - `IDR_ALIAS_PARITY2`→ Partially balanced Alpha grammar with bracket parity (k=2)
+ * - `IDR_DEFAULT`      → Standard mutual-refinement base grammar
  *
  * Note: for `IDR_PROJECT`, `IDR_EXCLUDE` and `IDR_ALL`, the grammar itself is the
  * same as a simpler variant — the additional algorithmic logic that defines these
@@ -142,6 +147,8 @@ MRGrammar_t get_alpha_grammar(IdrGrammarType grammar_type, int64_t n_par,
  * - `IDR_EXCLUDE` → PARErase — uses PAR grammar; label-erasing iteration
  *                   is applied externally in `mutualRefinement` via `getExcludeSppf`
  * - `IDR_ALL`     → COM (PAR2E grammar)
+ * - `IDR_ALIAS`, `IDR_ALIAS_PARITY`, `IDR_ALIAS_PARITY2`
+ *                 → Symmetric Dyck Beta grammar
  * - `IDR_DEFAULT` → Standard mutual-refinement base grammar
  *
  * Note: for `IDR_PROJECT`, `IDR_EXCLUDE`, and `IDR_ALL`, the grammar itself is the
