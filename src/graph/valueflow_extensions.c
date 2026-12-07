@@ -92,9 +92,11 @@ GrB_Info idr_remove_valueflow_unreachable(IdrGraph *out, const IdrGraph *graph) 
 
 	GRB_TRY(GrB_Matrix_diag(&keep_mask, v_keep, 0));
 
+	*out = (IdrGraph){0};
 	out->n = n;
 	out->n_par = graph->n_par;
 	out->n_bra = graph->n_bra;
+	out->n_plain = graph->n_plain;
 	out->open_par = graph->n_par
 						? (GrB_Matrix *)malloc(graph->n_par * sizeof(GrB_Matrix))
 						: NULL;
@@ -107,6 +109,9 @@ GrB_Info idr_remove_valueflow_unreachable(IdrGraph *out, const IdrGraph *graph) 
 	out->close_bra = graph->n_bra
 						 ? (GrB_Matrix *)malloc(graph->n_bra * sizeof(GrB_Matrix))
 						 : NULL;
+	out->plain = graph->n_plain
+					 ? (GrB_Matrix *)malloc(graph->n_plain * sizeof(GrB_Matrix))
+					 : NULL;
 
 	// Filtering all matrices of a graph
 
@@ -134,6 +139,9 @@ GrB_Info idr_remove_valueflow_unreachable(IdrGraph *out, const IdrGraph *graph) 
 		FILTER(graph->close_bra[i], out->close_bra[i]);
 	}
 	FILTER(graph->normal, out->normal);
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		FILTER(graph->plain[i], out->plain[i]);
+	}
 
 #undef FILTER
 

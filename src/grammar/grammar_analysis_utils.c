@@ -205,8 +205,11 @@ int32_t *build_grammar_to_straight_map(const MRGrammarConfig *config,
 			break;
 		}
 	}
-	if (terms_count > 2 * n_par + 2 * n_bra) {
-		map[2 * n_par + 2 * n_bra] = (int32_t)(2 * n_par + 2 * n_bra);
+
+	int32_t plain_base = 2 * (int32_t)n_par + 2 * (int32_t)n_bra;
+	for (int32_t idx = plain_base; idx < (int32_t)terms_count; idx++) {
+		map[idx] = idx;
 	}
+
 	return map;
 }

@@ -47,7 +47,7 @@ GrB_Info condensate_from_under_approx(CondensationResult *out, const IdrGraph *g
 	GRB_TRY(
 		GrB_Vector_extractTuples_UINT64(NULL, comp_array, &nvals_comp, components));
 
-	int64_t terms_count = get_terms_count(graph->n_par, graph->n_bra, graph->normal);
+	int64_t terms_count = idr_graph_terms_count(graph);
 	condensed_matrices = (GrB_Matrix *)malloc(terms_count * sizeof(GrB_Matrix));
 	if (!condensed_matrices) {
 		info = GrB_OUT_OF_MEMORY;
@@ -55,7 +55,8 @@ GrB_Info condensate_from_under_approx(CondensationResult *out, const IdrGraph *g
 	}
 
 	MRGrammarConfig dummy_config = {.kind = MR_GRAMMAR_ALPHA, .exclude_index = -1};
-	GRB_TRY(idr_graph_collect_matrices(&adj, graph, 0, &dummy_config, 1));
+	GRB_TRY(idr_graph_collect_matrices(&adj, graph, 0, graph->n_plain, &dummy_config,
+									   1));
 
 	// Direct tuple mapping
 	for (int64_t t = 0; t < terms_count; t++) {
@@ -103,8 +104,9 @@ GrB_Info condensate_from_under_approx(CondensationResult *out, const IdrGraph *g
 	free(comp_array);
 	comp_array = NULL;
 
-	build_idr_graph(&out->condensed_graph, condensed_matrices, graph->n_par,
-					graph->n_bra, graph->normal != NULL, graph->n, true);
+	GRB_TRY(build_idr_graph(&out->condensed_graph, condensed_matrices, graph->n_par,
+							graph->n_bra, graph->normal != NULL, graph->n_plain,
+							graph->n, true));
 	out->components = components;
 	components = NULL;
 	free((void *)condensed_matrices);

@@ -44,22 +44,20 @@ static GrB_Info extract_component_IdrGraph(IdrGraph *out, const IdrGraph *graph,
 										   GrB_Index *verts, GrB_Index verts_count) {
 	GrB_Info info = GrB_SUCCESS;
 
+	*out = (IdrGraph){0};
 	out->n = verts_count;
-	out->n_par = 0;
-	out->n_bra = 0;
-	out->normal = NULL;
-	out->open_par = NULL;
-	out->close_par = NULL;
-	out->open_bra = NULL;
-	out->close_bra = NULL;
 
 	GrB_Matrix *open_par = (GrB_Matrix *)malloc(graph->n_par * sizeof(GrB_Matrix));
 	GrB_Matrix *close_par = (GrB_Matrix *)malloc(graph->n_par * sizeof(GrB_Matrix));
 	GrB_Matrix *open_bra = (GrB_Matrix *)malloc(graph->n_bra * sizeof(GrB_Matrix));
 	GrB_Matrix *close_bra = (GrB_Matrix *)malloc(graph->n_bra * sizeof(GrB_Matrix));
+	GrB_Matrix *plain =
+		graph->n_plain > 0 ? (GrB_Matrix *)calloc(graph->n_plain, sizeof(GrB_Matrix))
+						   : NULL;
 
 	if ((graph->n_par > 0 && (!open_par || !close_par)) ||
-		(graph->n_bra > 0 && (!open_bra || !close_bra))) {
+		(graph->n_bra > 0 && (!open_bra || !close_bra)) ||
+		(graph->n_plain > 0 && !plain)) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
 	}
@@ -126,11 +124,20 @@ static GrB_Info extract_component_IdrGraph(IdrGraph *out, const IdrGraph *graph,
 			GrB_Matrix_free(&nm);
 		}
 	}
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		GRB_TRY(GrB_Matrix_new(&plain[i], GrB_BOOL, verts_count, verts_count));
+		if (graph->plain[i] != NULL) {
+			GRB_TRY(GrB_Matrix_extract(plain[i], NULL, NULL, graph->plain[i], verts,
+									   verts_count, verts, verts_count, NULL));
+		}
+		out->n_plain++;
+	}
 
 	out->open_par = open_par;
 	out->close_par = close_par;
 	out->open_bra = open_bra;
 	out->close_bra = close_bra;
+	out->plain = plain;
 	return info;
 
 cleanup:
@@ -142,10 +149,16 @@ cleanup:
 		GrB_Matrix_free(&open_bra[i]);
 		GrB_Matrix_free(&close_bra[i]);
 	}
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		if (plain) {
+			GrB_Matrix_free(&plain[i]);
+		}
+	}
 	free((void *)open_par);
 	free((void *)close_par);
 	free((void *)open_bra);
 	free((void *)close_bra);
+	free((void *)plain);
 	return info;
 }
 

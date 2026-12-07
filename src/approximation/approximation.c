@@ -50,7 +50,7 @@ static GrB_Info process_under_approx_component(GrB_Matrix result, IdrGraph *comp
 
 	MRGrammarConfig dummy_modifier = {.kind = MR_GRAMMAR_ALPHA, .exclude_index = -1};
 	GRB_TRY(idr_graph_collect_matrices(&adj_matrices, comp, grammar.nonterms_count,
-									   &dummy_modifier, grammar.k));
+									   0, &dummy_modifier, grammar.k));
 
 	size_t symbols_amount = (size_t)(grammar.nonterms_count + grammar.terms_count);
 

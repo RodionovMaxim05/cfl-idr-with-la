@@ -270,6 +270,7 @@ GrB_Info remove_not_path(IdrGraph *out, const IdrGraph *graph,
 	GRB_TRY(GrB_eWiseMult(keep_mask, NULL, NULL, GrB_LAND, adj, M, NULL));
 
 build_output:
+	*out = (IdrGraph){0};
 	out->n = n;
 	out->n_par = graph->n_par;
 	out->n_bra = graph->n_bra;
@@ -307,12 +308,8 @@ build_output:
 		FILTER(open_bra[i]);
 		FILTER(close_bra[i]);
 	}
-	if (graph->normal) {
-		GRB_TRY(GrB_Matrix_new(&out->normal, GrB_BOOL, n, n));
-		GRB_TRY(GrB_eWiseMult(out->normal, NULL, NULL, GrB_LAND, graph->normal,
-							  keep_mask, NULL));
-	} else {
-		out->normal = NULL;
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		FILTER(plain[i]);
 	}
 
 #undef FILTER

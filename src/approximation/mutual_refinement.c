@@ -81,7 +81,13 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 										 const TargetPath *target_path,
 										 MRCache *cache) {
 	GrB_Info info = GrB_SUCCESS;
+
 	bool has_normal = (graph->normal != NULL);
+	bool use_alias = idr_grammar_uses_plain_terms(grammar_type);
+	if (use_alias && graph->n_plain < IDR_ALIAS_TERMS_COUNT) {
+		return GrB_INVALID_VALUE;
+	}
+
 	bool target_found = false;
 	const GrB_Index n = graph->n;
 
@@ -107,11 +113,10 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		RETURN_EMPTY;
 	}
 
-	int64_t terms_count = get_terms_count(graph->n_par, graph->n_bra, graph->normal);
-
 	int64_t alpha_terms_count = 0;
 	int64_t beta_terms_count = 0;
-	int64_t cur_terms_count = 0;
+	int64_t project_terms_count = 0;
+	int64_t exclude_terms_count = 0;
 
 	// Alpha phase
 	int64_t graph_n_par = graph->n_par;
@@ -124,8 +129,11 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		goto cleanup;
 	}
 
-	alpha_edges = (GrB_Matrix *)calloc(terms_count, sizeof(GrB_Matrix));
+	alpha_terms_count = alpha_grammar.terms_count;
+	int64_t alpha_n_plain = idr_grammar_plain_count(&alpha_grammar, graph);
+	alpha_edges = (GrB_Matrix *)calloc(alpha_terms_count, sizeof(GrB_Matrix));
 	if (!alpha_edges) {
+		grammar_free(&alpha_grammar);
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
 	}
@@ -142,7 +150,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	}
 
 	GRB_TRY(build_idr_graph(&alpha_graph, alpha_edges, graph_n_par, graph_n_bra,
-							has_normal, n, filter_empty));
+							has_normal, alpha_n_plain, n, filter_empty));
 	free((void *)alpha_edges);
 	alpha_edges = NULL;
 
@@ -157,10 +165,11 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		goto cleanup;
 	}
 
-	alpha_terms_count =
-		get_terms_count(alpha_graph.n_par, alpha_graph.n_bra, alpha_graph.normal);
-	beta_edges = (GrB_Matrix *)calloc(alpha_terms_count, sizeof(GrB_Matrix));
+	beta_terms_count = beta_grammar.terms_count;
+	int64_t beta_n_plain = idr_grammar_plain_count(&beta_grammar, &alpha_graph);
+	beta_edges = (GrB_Matrix *)calloc(beta_terms_count, sizeof(GrB_Matrix));
 	if (!beta_edges) {
+		grammar_free(&beta_grammar);
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
 	}
@@ -175,7 +184,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	}
 
 	GRB_TRY(build_idr_graph(&beta_graph, beta_edges, alpha_n_par, alpha_n_bra,
-							has_normal, n, filter_empty));
+							has_normal, beta_n_plain, n, filter_empty));
 	free((void *)beta_edges);
 	beta_edges = NULL;
 
@@ -192,10 +201,13 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 			goto cleanup;
 		}
 
-		beta_terms_count =
-			get_terms_count(beta_graph.n_par, beta_graph.n_bra, beta_graph.normal);
-		project_edges = (GrB_Matrix *)calloc(beta_terms_count, sizeof(GrB_Matrix));
+		project_terms_count = project_grammar.terms_count;
+		int64_t project_n_plain =
+			idr_grammar_plain_count(&project_grammar, &beta_graph);
+		project_edges =
+			(GrB_Matrix *)calloc(project_terms_count, sizeof(GrB_Matrix));
 		if (!project_edges) {
+			grammar_free(&project_grammar);
 			info = GrB_OUT_OF_MEMORY;
 			goto cleanup;
 		}
@@ -211,7 +223,8 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		}
 
 		GRB_TRY(build_idr_graph(&project_graph, project_edges, beta_n_par,
-								beta_n_bra, has_normal, n, filter_empty));
+								beta_n_bra, has_normal, project_n_plain, n,
+								filter_empty));
 
 		free((void *)project_edges);
 		project_edges = NULL;
@@ -237,11 +250,13 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 				goto cleanup;
 			}
 
-			cur_terms_count =
-				get_terms_count(cur_n_par, cur_n_bra, cur_graph->normal);
+			exclude_terms_count = exclude_grammar.terms_count;
+			int64_t exclude_n_plain =
+				idr_grammar_plain_count(&exclude_grammar, cur_graph);
 			exclude_edges =
-				(GrB_Matrix *)calloc(cur_terms_count, sizeof(GrB_Matrix));
+				(GrB_Matrix *)calloc(exclude_terms_count, sizeof(GrB_Matrix));
 			if (!exclude_edges) {
+				grammar_free(&exclude_grammar);
 				info = GrB_OUT_OF_MEMORY;
 				goto cleanup;
 			}
@@ -261,7 +276,8 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 			idr_graph_free(&exclude_graph);
 			GRB_TRY(build_idr_graph(&exclude_graph, exclude_edges, cur_n_par,
-									cur_n_bra, has_normal, n, filter_empty));
+									cur_n_bra, has_normal, exclude_n_plain, n,
+									filter_empty));
 
 			free((void *)exclude_edges);
 			exclude_edges = NULL;
@@ -302,7 +318,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 cleanup:
 	idr_graph_free(&filtered_graph);
 	if (exclude_edges) {
-		for (int64_t i = 0; i < cur_terms_count; i++) {
+		for (int64_t i = 0; i < exclude_terms_count; i++) {
 			GrB_Matrix_free(&exclude_edges[i]);
 		}
 		free((void *)exclude_edges);
@@ -310,7 +326,7 @@ cleanup:
 	idr_graph_free(&exclude_graph);
 	GrB_Matrix_free(&project_reach);
 	if (project_edges) {
-		for (int64_t i = 0; i < beta_terms_count; i++) {
+		for (int64_t i = 0; i < project_terms_count; i++) {
 			GrB_Matrix_free(&project_edges[i]);
 		}
 		free((void *)project_edges);
@@ -318,7 +334,7 @@ cleanup:
 	idr_graph_free(&project_graph);
 	GrB_Matrix_free(&beta_reach);
 	if (beta_edges) {
-		for (int64_t i = 0; i < alpha_terms_count; i++) {
+		for (int64_t i = 0; i < beta_terms_count; i++) {
 			GrB_Matrix_free(&beta_edges[i]);
 		}
 		free((void *)beta_edges);
@@ -326,7 +342,7 @@ cleanup:
 	idr_graph_free(&beta_graph);
 	GrB_Matrix_free(&alpha_reach);
 	if (alpha_edges) {
-		for (int64_t i = 0; i < terms_count; i++) {
+		for (int64_t i = 0; i < alpha_terms_count; i++) {
 			GrB_Matrix_free(&alpha_edges[i]);
 		}
 		free((void *)alpha_edges);
