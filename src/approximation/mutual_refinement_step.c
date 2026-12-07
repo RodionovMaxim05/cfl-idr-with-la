@@ -133,6 +133,7 @@ GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 	}
 
 	GRB_TRY(idr_graph_collect_matrices(&adj_matrices, graph, grammar.nonterms_count,
+									   idr_grammar_plain_count(&grammar, graph),
 									   &grammar.config, grammar.k));
 
 	size_t symbols_amount = (size_t)(grammar.nonterms_count + grammar.terms_count);

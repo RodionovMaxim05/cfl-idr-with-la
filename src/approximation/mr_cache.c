@@ -59,6 +59,7 @@ cleanup:
 uint64_t get_graph_cache_hash(const IdrGraph *graph) {
 	uint64_t h = FNV_OFFSET_BASIS;
 	h = fnv1a_update(h, &graph->n, sizeof(graph->n));
+	h = fnv1a_update(h, &graph->n_plain, sizeof(graph->n_plain));
 	for (int64_t i = 0; i < graph->n_par; i++) {
 		h = fnv1a_feed_matrix(h, graph->open_par[i], "op", i);
 		h = fnv1a_feed_matrix(h, graph->close_par[i], "cp", i);
@@ -66,6 +67,9 @@ uint64_t get_graph_cache_hash(const IdrGraph *graph) {
 	for (int64_t i = 0; i < graph->n_bra; i++) {
 		h = fnv1a_feed_matrix(h, graph->open_bra[i], "ob", i);
 		h = fnv1a_feed_matrix(h, graph->close_bra[i], "cb", i);
+	}
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		h = fnv1a_feed_matrix(h, graph->plain[i], "pl", i);
 	}
 	if (graph->normal != NULL) {
 		h = fnv1a_feed_matrix(h, graph->normal, "nm", 0);

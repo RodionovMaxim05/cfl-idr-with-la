@@ -28,8 +28,8 @@ GrB_Info apply_valueflow_under_approx(GrB_Matrix *comp_result,
 									  grammar.rules_count, NT_START, NULL, msg));
 
 	GRB_TRY(build_idr_graph(&updated_graph, &edges[grammar.nonterms_count],
-							comp->n_par, comp->n_bra, comp->normal != NULL, comp->n,
-							false));
+							comp->n_par, comp->n_bra, comp->normal != NULL, 0,
+							comp->n, false));
 
 	GRB_TRY(filter_bracket_paths(&filtered, &updated_graph, *comp_result));
 

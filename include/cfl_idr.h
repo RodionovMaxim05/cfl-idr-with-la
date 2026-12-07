@@ -14,12 +14,29 @@ extern "C" {
 #endif
 
 /**
+ * @brief Standard indices into `IdrGraph` plain for alias-analysis terminals.
+ *
+ * Used by grammars in the `IDR_ALIAS*` family.
+ */
+typedef enum {
+	IDR_ALIAS_ADDR = 0,	  ///< Forward address-of edge (`addr`)
+	IDR_ALIAS_ADDR_BAR,	  ///< Reverse address-of edge (`addr_bar`)
+	IDR_ALIAS_COPY,		  ///< Forward copy/assignment edge (`copy`)
+	IDR_ALIAS_COPY_BAR,	  ///< Reverse copy/assignment edge (`copy_bar`)
+	IDR_ALIAS_TERMS_COUNT ///< Number of predefined alias terminal types
+} IdrAliasTerm;
+
+/**
  * @brief Sparse-matrix representation of a Dyck-reachability graph.
  *
- * The graph encodes parenthesis-labeled edges as separate GraphBLAS matrices.
- * Each pair of opening / closing matrices corresponds to one parenthesis *type*
- * (indexed 0 … n_par-1 for parentheses, 0 … n_bra-1 for brackets).
- * Unlabeled edges are stored in `normal`.
+ * The graph encodes labeled and unlabeled edges as separate GraphBLAS matrices:
+ * - Each pair of opening / closing matrices corresponds to one parenthesis or
+ *   bracket type (indexed `0 … n_par-1` for parentheses, `0 … n_bra-1` for
+ *   brackets).
+ * - Unlabeled (epsilon) edges are stored in `normal` (may be `NULL` if absent).
+ * - Extra ordinary (non-bracket) terminals—such as those indexed by
+ *   `IdrAliasTerm` or custom file-defined terminals—are stored in `plain`
+ *   (indexed `0 … n_plain-1`).
  */
 typedef struct {
 	GrB_Index n;		   ///< Number of vertices in the graph
@@ -30,6 +47,8 @@ typedef struct {
 	GrB_Matrix *open_bra;  ///< open_bra[i]  - edges labeled `[i`
 	GrB_Matrix *close_bra; ///< close_bra[i] - edges labeled `]i`
 	GrB_Matrix normal;	   ///< Unlabeled (epsilon) edges
+	int64_t n_plain;	   ///< Number of extra ordinary (non-bracket) terminal types
+	GrB_Matrix *plain;	   ///< plain[i]     - edges labeled with i-th plain terminal
 } IdrGraph;
 
 /**
@@ -56,9 +75,9 @@ typedef enum {
 /**
  * @brief Releases all GraphBLAS matrices contained in an `IdrGraph`.
  *
- * Calls `GrB_free` on every matrix stored in @p g (including all elements of the
- * `open_par`, `close_par`, `open_bra`, and `close_bra` arrays and the `normal`
- * matrix).
+ * Calls `GrB_Matrix_free` on every matrix stored in `g` (`normal`, all elements of
+ * `open_par`, `close_par`, `open_bra`, `close_bra`, and `plain`), frees the
+ * matrix pointer arrays, and zero-initializes `g`.
  *
  * @param[in] g  Graph whose matrices are to be freed.
  */
@@ -100,7 +119,7 @@ GrB_Info idr_get_under_approx(GrB_Matrix *result, const IdrGraph *graph,
  *                           and constraints.
  * @param[in]  filter_empty  If `true`, remove parenthesis / square bracket types
  *                           where one of the matrices (opening/closing matrix) is
- *                           empty (nvals == 0 for one of the matrix matrices).
+ *                           empty (nvals == 0 for one of the matrices).
  *
  * @return `GrB_SUCCESS` on success, or a GraphBLAS error code otherwise.
  */

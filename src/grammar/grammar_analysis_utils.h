@@ -44,6 +44,18 @@ typedef struct {
 } MRGrammar_t;
 
 /**
+ * @brief Checks whether the selected grammar type requires the plain terminals.
+ *
+ * @param[in] grammar_type  Grammar variant selector.
+ *
+ * @return `true` if the grammar uses plain terminals, `false` otherwise.
+ */
+static inline bool idr_grammar_uses_plain_terms(IdrGrammarType grammar_type) {
+	return grammar_type == IDR_ALIAS || grammar_type == IDR_ALIAS_PARITY ||
+		   grammar_type == IDR_ALIAS_PARITY2;
+}
+
+/**
  * @brief Creates an basic grammar for Dyck language analysis.
  *
  * Basic Dyck grammar is used to analyze Dyck languages.

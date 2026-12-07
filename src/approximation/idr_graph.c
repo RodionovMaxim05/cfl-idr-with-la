@@ -19,11 +19,15 @@ void idr_graph_free(IdrGraph *g) {
 	if (g->normal != NULL) {
 		GrB_Matrix_free(&g->normal);
 	}
+	for (int64_t i = 0; i < g->n_plain; i++) {
+		GrB_Matrix_free(&g->plain[i]);
+	}
 
 	free((void *)g->open_par);
 	free((void *)g->close_par);
 	free((void *)g->open_bra);
 	free((void *)g->close_bra);
+	free((void *)g->plain);
 	*g = (IdrGraph){0};
 }
 
@@ -33,7 +37,8 @@ void idr_graph_print(const IdrGraph *g) {
 		return;
 	}
 
-	printf("IdrGraph: n=%ld, n_par=%ld, n_bra=%ld\n", g->n, g->n_par, g->n_bra);
+	printf("IdrGraph: n=%ld, n_par=%ld, n_bra=%ld, n_plain=%ld\n", g->n, g->n_par,
+		   g->n_bra, g->n_plain);
 
 	for (int64_t i = 0; i < g->n_par; i++) {
 		printf("  open_par[%ld]:", i);
@@ -54,6 +59,14 @@ void idr_graph_print(const IdrGraph *g) {
 	} else {
 		printf("  normal:\n  NULL\n");
 	}
+	for (int64_t i = 0; i < g->n_plain; i++) {
+		if (g->plain[i] != NULL) {
+			printf("  plain[%ld]:", i);
+			GxB_print(g->plain[i], 2);
+		} else {
+			printf("  plain[%ld]:\n  NULL\n", i);
+		}
+	}
 }
 
 GrB_Index idr_graph_count_edges(const IdrGraph *graph) {
@@ -73,6 +86,12 @@ GrB_Index idr_graph_count_edges(const IdrGraph *graph) {
 	if (graph->normal != NULL) {
 		GrB_Matrix_nvals(&nvals, graph->normal);
 		total += nvals;
+	}
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		if (graph->plain[i] != NULL) {
+			GrB_Matrix_nvals(&nvals, graph->plain[i]);
+			total += nvals;
+		}
 	}
 	return total;
 }
@@ -98,8 +117,8 @@ static inline GrB_Info move_or_new_empty(GrB_Matrix *dst, GrB_Matrix *src,
 }
 
 GrB_Info build_idr_graph(IdrGraph *out, GrB_Matrix *input_matrices, int64_t n_par,
-						 int64_t n_bra, bool has_normal, GrB_Index n,
-						 bool filter_empty) {
+						 int64_t n_bra, bool has_normal, int64_t n_plain,
+						 GrB_Index n, bool filter_empty) {
 	GrB_Info info = GrB_SUCCESS;
 
 	*out = (IdrGraph){0};
@@ -143,15 +162,18 @@ GrB_Info build_idr_graph(IdrGraph *out, GrB_Matrix *input_matrices, int64_t n_pa
 		actual_n_bra ? (GrB_Matrix *)calloc(actual_n_bra, sizeof(GrB_Matrix)) : NULL;
 	out->close_bra =
 		actual_n_bra ? (GrB_Matrix *)calloc(actual_n_bra, sizeof(GrB_Matrix)) : NULL;
+	out->plain = n_plain ? (GrB_Matrix *)calloc(n_plain, sizeof(GrB_Matrix)) : NULL;
 
 	if ((actual_n_par && (!out->open_par || !out->close_par)) ||
-		(actual_n_bra && (!out->open_bra || !out->close_bra))) {
+		(actual_n_bra && (!out->open_bra || !out->close_bra)) ||
+		(n_plain && !out->plain)) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
 	}
 
 	out->n_par = actual_n_par;
 	out->n_bra = actual_n_bra;
+	out->n_plain = n_plain;
 
 	if (!filter_empty) {
 		// Quick build without filtration
@@ -212,9 +234,15 @@ GrB_Info build_idr_graph(IdrGraph *out, GrB_Matrix *input_matrices, int64_t n_pa
 		}
 	}
 
+	int64_t idx = 2 * n_par + 2 * n_bra;
 	if (has_normal) {
-		info = move_or_new_empty(&out->normal,
-								 &input_matrices[2 * n_par + 2 * n_bra], n);
+		info = move_or_new_empty(&out->normal, &input_matrices[idx++], n);
+		if (info != GrB_SUCCESS) {
+			goto cleanup;
+		}
+	}
+	for (int64_t i = 0; i < n_plain; i++) {
+		info = move_or_new_empty(&out->plain[i], &input_matrices[idx++], n);
 		if (info != GrB_SUCCESS) {
 			goto cleanup;
 		}
@@ -253,12 +281,18 @@ static void fill_grouped(GrB_Matrix *adj, GrB_Matrix *open, GrB_Matrix *close,
 }
 
 GrB_Info idr_graph_collect_matrices(GrB_Matrix **out, const IdrGraph *graph,
-									int64_t nonterms_count,
+									int64_t nonterms_count, int64_t n_plain,
 									const MRGrammarConfig *config, int64_t k) {
 	int64_t n_par = graph->n_par;
 	int64_t n_bra = graph->n_bra;
 	bool has_normal = (graph->normal != NULL);
-	int64_t terms_count = get_terms_count(graph->n_par, graph->n_bra, graph->normal);
+
+	if (n_plain < 0 || graph->n_plain < n_plain) {
+		return GrB_INVALID_VALUE;
+	}
+
+	int64_t bracket_terms = 2 * n_par + 2 * n_bra;
+	int64_t terms_count = bracket_terms + (has_normal ? 1 : 0) + n_plain;
 	size_t symbols_amount = (size_t)(terms_count + nonterms_count);
 	GrB_Matrix *adj = (GrB_Matrix *)malloc(symbols_amount * sizeof(GrB_Matrix));
 	if (!adj) {
@@ -307,8 +341,12 @@ GrB_Info idr_graph_collect_matrices(GrB_Matrix **out, const IdrGraph *graph,
 		}
 	}
 
+	int64_t idx = t_offset + bracket_terms;
 	if (has_normal) {
-		adj[t_offset + 2 * n_par + 2 * n_bra] = graph->normal;
+		adj[idx++] = graph->normal;
+	}
+	for (int64_t i = 0; i < n_plain; i++) {
+		adj[idx++] = graph->plain[i];
 	}
 
 	*out = adj;
@@ -354,6 +392,13 @@ GrB_Info idr_graph_to_adjacency(GrB_Matrix *out, const IdrGraph *graph) {
 		GRB_TRY(GrB_Matrix_nvals(&nv, graph->normal));
 		total_nvals += nv;
 	}
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		if (graph->plain[i]) {
+			GrB_Index nv;
+			GRB_TRY(GrB_Matrix_nvals(&nv, graph->plain[i]));
+			total_nvals += nv;
+		}
+	}
 
 	GRB_TRY(GrB_Matrix_new(&adj, GrB_BOOL, graph->n, graph->n));
 
@@ -396,6 +441,9 @@ GrB_Info idr_graph_to_adjacency(GrB_Matrix *out, const IdrGraph *graph) {
 		EXTRACT_TUPLES(graph->close_bra[i]);
 	}
 	EXTRACT_TUPLES(graph->normal);
+	for (int64_t i = 0; i < graph->n_plain; i++) {
+		EXTRACT_TUPLES(graph->plain[i]);
+	}
 
 #undef EXTRACT_TUPLES
 
