@@ -11,11 +11,8 @@ static char msg[LAGRAPH_MSG_LEN];
 // Utils
 
 static IdrGraph init_graph(GrB_Index n) {
-	IdrGraph g;
+	IdrGraph g = {0};
 	g.n = n;
-	g.n_par = 0;
-	g.open_par = NULL;
-	g.close_par = NULL;
 	g.n_bra = 1;
 	g.open_bra = calloc(1, sizeof(GrB_Matrix));
 	g.close_bra = calloc(1, sizeof(GrB_Matrix));

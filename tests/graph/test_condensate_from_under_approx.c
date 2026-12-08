@@ -38,14 +38,11 @@ static IdrGraph make_simple_graph(GrB_Index n, GrB_Matrix open_par,
 	op[0] = open_par;
 	cp[0] = close_par;
 
-	IdrGraph g = {.open_par = op,
-				  .close_par = cp,
-				  .n_par = 1,
-				  .open_bra = NULL,
-				  .close_bra = NULL,
-				  .n_bra = 0,
-				  .normal = NULL,
-				  .n = n};
+	IdrGraph g = {0};
+	g.n = n;
+	g.n_par = 1;
+	g.open_par = op;
+	g.close_par = cp;
 	return g;
 }
 
