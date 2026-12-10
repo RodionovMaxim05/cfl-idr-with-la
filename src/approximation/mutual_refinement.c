@@ -79,7 +79,8 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 										 bool consume, IdrGrammarType grammar_type,
 										 bool valueflow, bool filter_empty,
 										 const TargetPath *target_path,
-										 MRCache *cache) {
+										 MRCache *cache,
+										 const IdrRefineOptions *refine) {
 	GrB_Info info = GrB_SUCCESS;
 
 	bool has_normal = (graph->normal != NULL);
@@ -312,7 +313,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 		// Recursive refinement
 		GRB_TRY(mutual_refinement(result, final_graph, grammar_type, valueflow,
-								  filter_empty, target_path, cache));
+								  filter_empty, target_path, cache, refine));
 	}
 
 cleanup:
@@ -352,13 +353,11 @@ cleanup:
 	return info;
 }
 
-GrB_Info mutual_refinement_with_components(GrB_Matrix *result, IdrGraph *components,
-										   GrB_Index **vertex_maps,
-										   GrB_Index comp_count, GrB_Index global_n,
-										   IdrGrammarType grammar_type,
-										   bool valueflow, bool filter_empty,
-										   const TargetPath *target_path,
-										   MRCache *cache) {
+GrB_Info mutual_refinement_with_components(
+	GrB_Matrix *result, IdrGraph *components, GrB_Index **vertex_maps,
+	GrB_Index comp_count, GrB_Index global_n, IdrGrammarType grammar_type,
+	bool valueflow, bool filter_empty, const TargetPath *target_path, MRCache *cache,
+	const IdrRefineOptions *refine) {
 	GrB_Info info = GrB_SUCCESS;
 
 	GrB_Matrix single_path = NULL;
@@ -410,14 +409,15 @@ GrB_Info mutual_refinement_with_components(GrB_Matrix *result, IdrGraph *compone
 			TargetPath local_target = {.src = local_src, .tgt = local_tgt};
 			GRB_TRY(mutual_refinement_single(&comp_result, to_process, consume,
 											 grammar_type, valueflow, filter_empty,
-											 &local_target, cache));
+											 &local_target, cache, refine));
 			if (reduced_owned) {
 				idr_graph_free(&reduced_comp);
 				reduced_owned = false;
 			}
 		} else {
 			GRB_TRY(mutual_refinement_single(&comp_result, comp, true, grammar_type,
-											 valueflow, filter_empty, NULL, cache));
+											 valueflow, filter_empty, NULL, cache,
+											 refine));
 			idr_graph_free(comp);
 		}
 
@@ -447,7 +447,7 @@ cleanup:
 GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
 						   IdrGrammarType grammar_type, bool valueflow,
 						   bool filter_empty, const TargetPath *target_path,
-						   MRCache *cache) {
+						   MRCache *cache, const IdrRefineOptions *refine) {
 	GrB_Info info = GrB_SUCCESS;
 
 	IdrGraph *components = NULL;
@@ -459,7 +459,7 @@ GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
 
 	GRB_TRY(mutual_refinement_with_components(
 		result, components, vertex_maps, comp_count, graph->n, grammar_type,
-		valueflow, filter_empty, target_path, cache));
+		valueflow, filter_empty, target_path, cache, refine));
 
 cleanup:
 	for (GrB_Index c = 0; c < comp_count; c++) {

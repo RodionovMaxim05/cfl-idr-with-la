@@ -113,7 +113,7 @@ static GrB_Info run_mr_on_components(GrB_Matrix *confirmed_roots,
 
 			info = mutual_refinement_with_components(
 				&mr_result, components, vertex_maps, comp_count, n_scc, grammar_type,
-				valueflow, filter_empty, &target_path, cache);
+				valueflow, filter_empty, &target_path, cache, NULL);
 
 			if (info != GrB_SUCCESS) {
 				GrB_Matrix_free(&mr_result);

@@ -72,6 +72,9 @@ typedef enum {
 	IDR_ALIAS_PARITY2 ///< Alias grammar with bracket parity tracking (k = 2)
 } IdrGrammarType;
 
+/** @brief Optional refinement steps, all off by default. */
+typedef struct IdrRefineOptions IdrRefineOptions;
+
 /**
  * @brief Releases all GraphBLAS matrices contained in an `IdrGraph`.
  *
@@ -126,6 +129,13 @@ GrB_Info idr_get_under_approx(GrB_Matrix *result, const IdrGraph *graph,
 GrB_Info idr_get_over_approx(GrB_Matrix *result, const IdrGraph *graph,
 							 IdrGrammarType grammar_type, GrB_Matrix under_approx,
 							 bool valueflow, bool filter_empty);
+
+/** @brief `idr_get_over_approx` with optional refinement steps (`NULL` for none). */
+GrB_Info idr_get_over_approx_refined(GrB_Matrix *result, const IdrGraph *graph,
+									 IdrGrammarType grammar_type,
+									 GrB_Matrix under_approx, bool valueflow,
+									 bool filter_empty,
+									 const IdrRefineOptions *refine);
 
 /**
  * @brief Filters vertices from the graph that cannot participate in value-flow
