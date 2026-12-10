@@ -61,8 +61,9 @@ int main(int argc, char *argv[]) {
 	GrB_Matrix_nvals(&under_nvals, under_result);
 
 	// Over approximation
-	info = idr_get_over_approx(&over_result, &working_graph, args.grammar_type,
-							   under_result, args.valueflow, true);
+	info = idr_get_over_approx_refined(&over_result, &working_graph,
+									   args.grammar_type, under_result,
+									   args.valueflow, true, &args.refine);
 	if (info != GrB_SUCCESS) {
 		fprintf(stderr, "Error: over-approximation failed: %d\n", info);
 		exit_code = EXIT_FAILURE;

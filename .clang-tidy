@@ -10,6 +10,8 @@ Checks: >
   -readability-magic-numbers,
   -readability-math-missing-parentheses,
   -bugprone-easily-swappable-parameters,
+  -modernize-use-trailing-return-type,
+  -modernize-loop-convert,
   -readability-function-cognitive-complexity,
   -readability-use-concise-preprocessor-directives,
 

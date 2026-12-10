@@ -73,7 +73,9 @@ typedef enum {
 } IdrGrammarType;
 
 /** @brief Optional refinement steps, all off by default. */
-typedef struct IdrRefineOptions IdrRefineOptions;
+typedef struct IdrRefineOptions {
+	bool tree_automata; ///< tree automata in place of the alpha / beta grammars
+} IdrRefineOptions;
 
 /**
  * @brief Releases all GraphBLAS matrices contained in an `IdrGraph`.

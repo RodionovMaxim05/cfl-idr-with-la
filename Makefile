@@ -44,13 +44,13 @@ test-memcheck: clean all
 	cd $(BUILD_DIR) && ctest -T memcheck --verbose --output-on-failure -L cfl-idr
 
 format:
-	find . -type f \( -name "*.c" -o -name "*.h" \) \
+	find . -type f \( -name "*.c" -o -name "*.h" -o -name "*.cpp" -o -name "*.hpp" \) \
 		-not \( -path "./build/*" -o -path "./vendor/*" \) | \
 	xargs -n1 sh -c \
 		'clang-format --dry-run --Werror "$$1" || { echo "Format error: $$1"; exit 1; }' _
 
 lint:
-	find . -type f -name "*.c" \
+	find . -type f \( -name "*.c" -o -name "*.cpp" \) \
 		-not \( -path "./tests/*" -o -path "./build/*" -o -path "./vendor/*" \
 		        -o -name "convert_graph.c" \) \
 	| xargs clang-tidy -p ./build

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "grammar/grammar_analysis_utils.h"
+#include "grammar/ta_grammar.h"
 #include "graph/remove_not_path.h"
 #include "graph/split_into_components.h"
 #include "idr_graph.h"
@@ -82,6 +83,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 										 MRCache *cache,
 										 const IdrRefineOptions *refine) {
 	GrB_Info info = GrB_SUCCESS;
+	const IdrRefineOptions opt = refine ? *refine : (IdrRefineOptions){0};
 
 	bool has_normal = (graph->normal != NULL);
 	bool use_alias = idr_grammar_uses_plain_terms(grammar_type);
@@ -124,7 +126,10 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	int64_t graph_n_bra = graph->n_bra;
 
 	MRGrammar_t alpha_grammar =
-		get_alpha_grammar(grammar_type, graph->n_par, graph->n_bra, has_normal);
+		opt.tree_automata && !use_alias
+			? ta_grammar(graph->n_par, graph->n_bra, has_normal, true)
+			: get_alpha_grammar(grammar_type, graph->n_par, graph->n_bra,
+								has_normal);
 	if (!alpha_grammar.rules) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
@@ -159,8 +164,11 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	int64_t alpha_n_par = alpha_graph.n_par;
 	int64_t alpha_n_bra = alpha_graph.n_bra;
 
-	MRGrammar_t beta_grammar = get_beta_grammar(grammar_type, alpha_graph.n_par,
-												alpha_graph.n_bra, has_normal);
+	MRGrammar_t beta_grammar =
+		opt.tree_automata && !use_alias
+			? ta_grammar(alpha_graph.n_par, alpha_graph.n_bra, has_normal, false)
+			: get_beta_grammar(grammar_type, alpha_graph.n_par, alpha_graph.n_bra,
+							   has_normal);
 	if (!beta_grammar.rules) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
