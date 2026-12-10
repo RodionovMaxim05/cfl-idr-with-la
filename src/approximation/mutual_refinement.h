@@ -44,13 +44,14 @@
  * @param[in]  target_path   Optional target path for on-demand analysis.
  *                           Pass `NULL` for full all-pairs analysis.
  * @param[in]  cache         Cache for intermediate CFL-reachability results.
+ * @param[in]  refine        Optional refinement steps; `NULL` for none.
  *
  * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
  */
 GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
 						   IdrGrammarType grammar_type, bool valueflow,
 						   bool filter_empty, const TargetPath *target_path,
-						   MRCache *cache);
+						   MRCache *cache, const IdrRefineOptions *refine);
 
 /**
  * @brief Runs mutual-refinement analysis on a pre-split set of graph components.
@@ -77,13 +78,12 @@ GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
  * @param[in]  target_path   Optional target path for on-demand analysis.
  *                           Pass `NULL` for full all-pairs analysis.
  * @param[in]  cache         Cache for intermediate results.
+ * @param[in]  refine        Optional refinement steps; `NULL` for none.
  *
  * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
  */
-GrB_Info mutual_refinement_with_components(GrB_Matrix *result, IdrGraph *components,
-										   GrB_Index **vertex_maps,
-										   GrB_Index comp_count, GrB_Index global_n,
-										   IdrGrammarType grammar_type,
-										   bool valueflow, bool filter_empty,
-										   const TargetPath *target_path,
-										   MRCache *cache);
+GrB_Info mutual_refinement_with_components(
+	GrB_Matrix *result, IdrGraph *components, GrB_Index **vertex_maps,
+	GrB_Index comp_count, GrB_Index global_n, IdrGrammarType grammar_type,
+	bool valueflow, bool filter_empty, const TargetPath *target_path, MRCache *cache,
+	const IdrRefineOptions *refine);

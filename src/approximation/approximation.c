@@ -128,6 +128,15 @@ cleanup:
 GrB_Info idr_get_over_approx(GrB_Matrix *result, const IdrGraph *graph,
 							 IdrGrammarType grammar_type, GrB_Matrix under_approx,
 							 bool valueflow, bool filter_empty) {
+	return idr_get_over_approx_refined(result, graph, grammar_type, under_approx,
+									   valueflow, filter_empty, NULL);
+}
+
+GrB_Info idr_get_over_approx_refined(GrB_Matrix *result, const IdrGraph *graph,
+									 IdrGrammarType grammar_type,
+									 GrB_Matrix under_approx, bool valueflow,
+									 bool filter_empty,
+									 const IdrRefineOptions *refine) {
 	GrB_Info info = GrB_SUCCESS;
 
 	MRCache cache = {0};
@@ -138,7 +147,7 @@ GrB_Info idr_get_over_approx(GrB_Matrix *result, const IdrGraph *graph,
 
 	if (under_approx == NULL) {
 		GRB_TRY(mutual_refinement(result, graph, grammar_type, valueflow,
-								  filter_empty, NULL, &cache));
+								  filter_empty, NULL, &cache, refine));
 		goto cleanup;
 	}
 
@@ -146,7 +155,7 @@ GrB_Info idr_get_over_approx(GrB_Matrix *result, const IdrGraph *graph,
 	GRB_TRY(condensate_from_under_approx(&cr, graph, under_approx));
 
 	GRB_TRY(mutual_refinement(&mr_result, &cr.condensed_graph, grammar_type,
-							  valueflow, filter_empty, NULL, &cache));
+							  valueflow, filter_empty, NULL, &cache, refine));
 
 	GRB_TRY(expand_result(result, mr_result, cr.components, graph->n));
 
