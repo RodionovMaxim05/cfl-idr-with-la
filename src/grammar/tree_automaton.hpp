@@ -26,5 +26,10 @@ struct TreeAutomaton {
 };
 
 TreeAutomaton escd4(int m);
+TreeAutomaton any(int m);
+TreeAutomaton par(int k, int m);
+TreeAutomaton end(int m);
+TreeAutomaton cnt(int m);
+TreeAutomaton product(const TreeAutomaton &x, const TreeAutomaton &y);
 
 } // namespace idr

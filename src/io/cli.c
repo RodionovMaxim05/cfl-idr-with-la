@@ -27,6 +27,7 @@ void print_usage(const char *prog) {
 			"constraints (`{s | s = [i ∗ ]i}`)\n"
 			"  -tree-automata  Tree automata in place of the alpha / beta grammars\n"
 			"  -parity-hull    Parity hull filter on the alpha / beta steps\n"
+			"  -all-roots      All-roots refinement of converged components\n"
 			"  -h           Show this help message\n",
 			prog);
 }
@@ -88,6 +89,8 @@ int parse_args(Args *out, int argc, char *argv[]) {
 			refine.tree_automata = true;
 		} else if (strcmp(argv[i], "-parity-hull") == 0) {
 			refine.parity_hull = true;
+		} else if (strcmp(argv[i], "-all-roots") == 0) {
+			refine.all_roots = true;
 		} else if (graph_file_path == NULL) {
 			graph_file_path = argv[i];
 		} else if (grammar_str == NULL) {

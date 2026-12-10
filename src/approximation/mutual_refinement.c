@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "allroots.h"
 #include "grammar/grammar_analysis_utils.h"
 #include "grammar/ta_grammar.h"
 #include "graph/remove_not_path.h"
@@ -315,6 +316,10 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		} else {
 			info =
 				matrix_intersect3(result, alpha_reach, beta_reach, project_reach, n);
+			if (info == GrB_SUCCESS && final_edge_count > 0 && opt.all_roots) {
+				info = allroots_refine_converged(*result, final_graph,
+												 opt.tree_automata);
+			}
 		}
 	} else {
 		GrB_Matrix_free(&alpha_reach);

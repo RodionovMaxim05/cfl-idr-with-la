@@ -177,7 +177,7 @@ class Rows {
 	void push(const u64 *v) { data_.insert(data_.end(), v, v + w_); }
 	void resize(std::size_t n) { data_.resize(n * w_, 0); }
 	void zero(std::size_t n = SIZE_MAX) {
-		std::fill_n(data_.begin(), std::min(n * w_, data_.size()), 0);
+		std::fill_n(data_.begin(), std::min(n, size()) * w_, 0);
 	}
 	template <class F> void each(std::size_t n, F f) {
 		for (std::size_t i = 0; i < n; i++) {
