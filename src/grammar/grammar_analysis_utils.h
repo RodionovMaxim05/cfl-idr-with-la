@@ -25,6 +25,7 @@ typedef struct {
 	MRGrammarKind kind;	   // Basic type of transition diagram (ALPHA or BETA).
 	int64_t exclude_index; // The index of the parenthesis to be isolated. If < 0
 						   // (e.g., -1), then there is no exception.
+	bool parity_hull;	   // Parity hull filter on the step (`-parity-hull`)
 } MRGrammarConfig;
 
 /**

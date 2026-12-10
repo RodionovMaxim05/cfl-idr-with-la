@@ -25,6 +25,9 @@ void print_usage(const char *prog) {
 			"  -q           Quiet mode — suppress pair output\n"
 			"  -valueflow   Enable value-flow specific optimizations and "
 			"constraints (`{s | s = [i ∗ ]i}`)\n"
+			"  -tree-automata  Tree automata in place of the alpha / beta grammars\n"
+			"  -parity-hull    Parity hull filter on the alpha / beta steps\n"
+			"  -all-roots      All-roots refinement of converged components\n"
 			"  -h           Show this help message\n",
 			prog);
 }
@@ -66,6 +69,7 @@ int parse_args(Args *out, int argc, char *argv[]) {
 	const char *output_path = NULL;
 	int quiet = 0;
 	int valueflow = 0;
+	IdrRefineOptions refine = {0};
 
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "-h") == 0) {
@@ -81,6 +85,12 @@ int parse_args(Args *out, int argc, char *argv[]) {
 			quiet = 1;
 		} else if (strcmp(argv[i], "-valueflow") == 0) {
 			valueflow = 1;
+		} else if (strcmp(argv[i], "-tree-automata") == 0) {
+			refine.tree_automata = true;
+		} else if (strcmp(argv[i], "-parity-hull") == 0) {
+			refine.parity_hull = true;
+		} else if (strcmp(argv[i], "-all-roots") == 0) {
+			refine.all_roots = true;
 		} else if (graph_file_path == NULL) {
 			graph_file_path = argv[i];
 		} else if (grammar_str == NULL) {
@@ -124,6 +134,7 @@ int parse_args(Args *out, int argc, char *argv[]) {
 	out->quiet = quiet;
 	out->valueflow = valueflow;
 	out->on_demand = on_demand;
+	out->refine = refine;
 	out->parity_d = parity_d;
 	return 1;
 }
