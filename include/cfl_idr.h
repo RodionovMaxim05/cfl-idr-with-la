@@ -75,6 +75,7 @@ typedef enum {
 /** @brief Optional refinement steps, all off by default. */
 typedef struct IdrRefineOptions {
 	bool tree_automata; ///< tree automata in place of the alpha / beta grammars
+	bool parity_hull;	///< parity hull filter on the alpha / beta steps
 } IdrRefineOptions;
 
 /**

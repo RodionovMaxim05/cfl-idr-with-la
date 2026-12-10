@@ -130,6 +130,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 			? ta_grammar(graph->n_par, graph->n_bra, has_normal, true)
 			: get_alpha_grammar(grammar_type, graph->n_par, graph->n_bra,
 								has_normal);
+	alpha_grammar.config.parity_hull = opt.parity_hull;
 	if (!alpha_grammar.rules) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
@@ -169,6 +170,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 			? ta_grammar(alpha_graph.n_par, alpha_graph.n_bra, has_normal, false)
 			: get_beta_grammar(grammar_type, alpha_graph.n_par, alpha_graph.n_bra,
 							   has_normal);
+	beta_grammar.config.parity_hull = opt.parity_hull;
 	if (!beta_grammar.rules) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;

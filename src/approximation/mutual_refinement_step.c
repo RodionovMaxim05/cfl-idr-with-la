@@ -6,6 +6,7 @@
 #include "internal/grb_utils.h"
 #include "internal/system_memory.h"
 #include "mutual_refinement.h"
+#include "parity_hull.h"
 #include "utils/extract_paths.h"
 
 /**
@@ -88,6 +89,7 @@ GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 	bool reach_owned = false;
 	GrB_Matrix *cached_edges = NULL;
 	GrB_Matrix cached_reach = NULL;
+	bool restricted = false;
 
 	if (out_reachability) {
 		*out_reachability = NULL;
@@ -182,6 +184,10 @@ GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 										   target_path->tgt));
 	} else if (reach_res[NT_START] != NULL) {
 		GRB_TRY(extract_non_trivial_paths(out_reachability, reach_res[NT_START]));
+		if (grammar.config.parity_hull) {
+			GRB_TRY(parity_hull_restrict(*out_reachability, graph, grammar_tag,
+										 &restricted));
+		}
 	}
 
 	GrB_Index reach_nnz = 0;
@@ -202,7 +208,7 @@ GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 			goto cleanup;
 		}
 
-		GrB_Matrix pairs = target_path ? *out_reachability : NULL;
+		GrB_Matrix pairs = target_path || restricted ? *out_reachability : NULL;
 		GRB_TRY(LAGraph_CFL_extract_edges(
 			edges, reach_res, adj_matrices, symbols_amount, grammar.rules,
 			grammar.rules_count, NT_START, pairs, msg));

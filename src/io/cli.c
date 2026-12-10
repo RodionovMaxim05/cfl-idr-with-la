@@ -26,6 +26,7 @@ void print_usage(const char *prog) {
 			"  -valueflow   Enable value-flow specific optimizations and "
 			"constraints (`{s | s = [i ∗ ]i}`)\n"
 			"  -tree-automata  Tree automata in place of the alpha / beta grammars\n"
+			"  -parity-hull    Parity hull filter on the alpha / beta steps\n"
 			"  -h           Show this help message\n",
 			prog);
 }
@@ -85,6 +86,8 @@ int parse_args(Args *out, int argc, char *argv[]) {
 			valueflow = 1;
 		} else if (strcmp(argv[i], "-tree-automata") == 0) {
 			refine.tree_automata = true;
+		} else if (strcmp(argv[i], "-parity-hull") == 0) {
+			refine.parity_hull = true;
 		} else if (graph_file_path == NULL) {
 			graph_file_path = argv[i];
 		} else if (grammar_str == NULL) {
