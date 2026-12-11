@@ -113,7 +113,7 @@ static GrB_Info run_mr_on_components(GrB_Matrix *confirmed_roots,
 
 			info = mutual_refinement_with_components(
 				&mr_result, components, vertex_maps, comp_count, n_scc, grammar_type,
-				valueflow, filter_empty, &target_path, cache);
+				NULL, valueflow, filter_empty, &target_path, cache);
 
 			if (info != GrB_SUCCESS) {
 				GrB_Matrix_free(&mr_result);
@@ -238,7 +238,7 @@ static GrB_Info refine_mr_with_grammar(GrB_Matrix *result, const IdrGraph *graph
 	GrB_Matrix_free(&tmp_scc);
 
 	GRB_TRY(split_IdrGraph_into_components(&cr.condensed_graph, &components,
-										   &vertex_maps, &comp_count));
+										   &vertex_maps, &comp_count, false));
 
 	GRB_TRY(run_mr_on_components(&confirmed_roots, components, vertex_maps,
 								 comp_count, n_scc, root_candidates, grammar_type,
@@ -362,8 +362,8 @@ GrB_Info idr_on_demand_context_init(IdrOnDemandContext **ctx, const IdrGraph *gr
 	mr_cache_init(&c->cache_default);
 	mr_cache_init(&c->cache_all);
 
-	GrB_Info info = split_IdrGraph_into_components(graph, &c->components,
-												   &c->vertex_maps, &c->comp_count);
+	GrB_Info info = split_IdrGraph_into_components(
+		graph, &c->components, &c->vertex_maps, &c->comp_count, false);
 	if (info != GrB_SUCCESS) {
 		idr_on_demand_context_free(&c);
 		return info;

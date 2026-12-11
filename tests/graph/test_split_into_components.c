@@ -93,8 +93,8 @@ static void test_empty_graph(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 0);
 
@@ -116,8 +116,8 @@ static void test_single_edge_one_component(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 1);
 	assert(components[0].n == 2);
@@ -142,8 +142,8 @@ static void test_two_disconnected_edges_two_components(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 2);
 	for (GrB_Index c = 0; c < count; c++)
@@ -169,8 +169,8 @@ static void test_directed_cycle_one_component(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 1);
 	assert(components[0].n == 3);
@@ -196,8 +196,8 @@ static void test_two_separate_cycles_two_components(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 2);
 	for (GrB_Index c = 0; c < count; c++)
@@ -221,8 +221,8 @@ static void test_self_loop_one_component(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 0);
 
@@ -244,8 +244,8 @@ static void test_isolated_vertex_plus_connected_pair(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 1);
 
@@ -278,8 +278,8 @@ static void test_complex_graph_three_components(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 2);
 
@@ -318,8 +318,8 @@ static void test_components_preserve_edges(void) {
 	GrB_Index **vertex_maps = NULL;
 	GrB_Index count = 0;
 
-	GrB_Info info =
-		split_IdrGraph_into_components(&graph, &components, &vertex_maps, &count);
+	GrB_Info info = split_IdrGraph_into_components(&graph, &components, &vertex_maps,
+												   &count, false);
 	assert(info == GrB_SUCCESS);
 	assert(count == 1);
 	assert(components[0].n == 3);

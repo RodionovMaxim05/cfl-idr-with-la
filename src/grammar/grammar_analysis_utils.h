@@ -135,12 +135,17 @@ MRGrammar_t get_exclude_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
  * @param[in] n_par         Number of parenthesis types (pairs of `(`/`)`).
  * @param[in] n_bra         Number of bracket types (pairs of `[`/`]`).
  * @param[in] has_normal    Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain       Number of extra ordinary (non-bracket) terminal types
+ *                          in the graph.  Required for alias grammars
+ *                          (`IDR_ALIAS*`), where `n_plain >= IDR_ALIAS_TERMS_COUNT`
+ *                          and indices `0 .. IDR_ALIAS_TERMS_COUNT - 1` correspond
+ *                          to `IdrAliasTerm`; ignored for non-alias grammars.
  *
  * @return A fully initialized Alpha `MRGrammar_t` configured for the specified
  *         analysis, or a zeroed struct on allocation failure.
  */
 MRGrammar_t get_alpha_grammar(IdrGrammarType grammar_type, int64_t n_par,
-							  int64_t n_bra, bool has_normal);
+							  int64_t n_bra, bool has_normal, int64_t n_plain);
 
 /**
  * Creates a Beta grammar based on the specified grammar type and parameters.

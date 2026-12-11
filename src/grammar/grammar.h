@@ -217,12 +217,14 @@ MRGrammar_t dyck_alpha_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
  * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
  * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
  * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain     Number of extra ordinary (non-bracket) terminal types in
+ *                        the graph.
  *
  * @return A fully initialized Alpha `MRGrammar_t` for alias analysis,
  *         or a zeroed struct on allocation failure.
  */
 MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
-												  bool has_normal);
+												  bool has_normal, int64_t n_plain);
 
 /**
  * Creates a partially balanced Alpha grammar with k-parity conditions for
@@ -239,15 +241,15 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
  * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
  * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
  * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain     Number of extra ordinary (non-bracket) terminal types in
+ *                        the graph.
  * @param[in] k           Number of parity groups (1 ≤ k ≤ n_bra).
  *
  * @return A fully initialized partially balanced Alpha `MRGrammar_t` with
  *         parity tracking, or a zeroed struct on allocation failure.
  */
-MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(int64_t n_par,
-														   int64_t n_bra,
-														   bool has_normal,
-														   int64_t k);
+MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(
+	int64_t n_par, int64_t n_bra, bool has_normal, int64_t n_plain, int64_t k);
 
 /**
  * Creates a Beta grammar that precisely tracks brackets but approximates

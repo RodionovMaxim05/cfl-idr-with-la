@@ -17,7 +17,7 @@ MRGrammar_t get_exclude_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
 }
 
 MRGrammar_t get_alpha_grammar(IdrGrammarType grammar_type, int64_t n_par,
-							  int64_t n_bra, bool has_normal) {
+							  int64_t n_bra, bool has_normal, int64_t n_plain) {
 	switch (grammar_type) {
 		case IDR_PARITY:
 		case IDR_PROJECT:
@@ -29,13 +29,14 @@ MRGrammar_t get_alpha_grammar(IdrGrammarType grammar_type, int64_t n_par,
 		case IDR_ALL:
 			return dyck_alpha_grammar_k_parity_se(n_par, n_bra, has_normal, 2);
 		case IDR_ALIAS:
-			return partially_balanced_dyck_alpha_grammar(n_par, n_bra, has_normal);
+			return partially_balanced_dyck_alpha_grammar(n_par, n_bra, has_normal,
+														 n_plain);
 		case IDR_ALIAS_PARITY:
-			return partially_balanced_dyck_alpha_grammar_k_parity(n_par, n_bra,
-																  has_normal, 1);
+			return partially_balanced_dyck_alpha_grammar_k_parity(
+				n_par, n_bra, has_normal, n_plain, 1);
 		case IDR_ALIAS_PARITY2:
-			return partially_balanced_dyck_alpha_grammar_k_parity(n_par, n_bra,
-																  has_normal, 2);
+			return partially_balanced_dyck_alpha_grammar_k_parity(
+				n_par, n_bra, has_normal, n_plain, 2);
 		default:
 			return dyck_alpha_grammar(n_par, n_bra, has_normal);
 	}

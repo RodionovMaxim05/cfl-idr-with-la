@@ -77,6 +77,7 @@ static GrB_Info matrix_intersect3(GrB_Matrix *result, GrB_Matrix A, GrB_Matrix B
  */
 static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *graph,
 										 bool consume, IdrGrammarType grammar_type,
+										 const IdrGrammar *custom_grammar,
 										 bool valueflow, bool filter_empty,
 										 const TargetPath *target_path,
 										 MRCache *cache) {
@@ -84,9 +85,6 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 	bool has_normal = (graph->normal != NULL);
 	bool use_alias = idr_grammar_uses_plain_terms(grammar_type);
-	if (use_alias && graph->n_plain < IDR_ALIAS_TERMS_COUNT) {
-		return GrB_INVALID_VALUE;
-	}
 
 	bool target_found = false;
 	const GrB_Index n = graph->n;
@@ -122,8 +120,8 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	int64_t graph_n_par = graph->n_par;
 	int64_t graph_n_bra = graph->n_bra;
 
-	MRGrammar_t alpha_grammar =
-		get_alpha_grammar(grammar_type, graph->n_par, graph->n_bra, has_normal);
+	MRGrammar_t alpha_grammar = get_alpha_grammar(
+		grammar_type, graph->n_par, graph->n_bra, has_normal, graph->n_plain);
 	if (!alpha_grammar.rules) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
@@ -158,25 +156,48 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	int64_t alpha_n_par = alpha_graph.n_par;
 	int64_t alpha_n_bra = alpha_graph.n_bra;
 
-	MRGrammar_t beta_grammar = get_beta_grammar(grammar_type, alpha_graph.n_par,
-												alpha_graph.n_bra, has_normal);
-	if (!beta_grammar.rules) {
-		info = GrB_OUT_OF_MEMORY;
-		goto cleanup;
+	MRGrammar_t beta_grammar = {0};
+	bool beta_owned = false;
+
+	if (custom_grammar != NULL) {
+		beta_grammar.config = (MRGrammarConfig){
+			.kind = MR_GRAMMAR_BETA,
+			.exclude_index = -1,
+		};
+		beta_grammar.k = 1;
+		beta_grammar.nonterms_count = custom_grammar->nonterms_count;
+		beta_grammar.terms_count = custom_grammar->terms_count;
+		beta_grammar.rules_count = custom_grammar->rules_count;
+		beta_grammar.rules = (LAGraph_rule_EWCNF *)custom_grammar->rules;
+	} else {
+		beta_grammar = get_beta_grammar(grammar_type, alpha_graph.n_par,
+										alpha_graph.n_bra, has_normal);
+		if (!beta_grammar.rules) {
+			info = GrB_OUT_OF_MEMORY;
+			goto cleanup;
+		}
+		beta_owned = true;
 	}
 
 	beta_terms_count = beta_grammar.terms_count;
-	int64_t beta_n_plain = idr_grammar_plain_count(&beta_grammar, &alpha_graph);
+	int64_t beta_n_plain =
+		(custom_grammar != NULL)
+			? alpha_graph.n_plain
+			: idr_grammar_plain_count(&beta_grammar, &alpha_graph);
 	beta_edges = (GrB_Matrix *)calloc(beta_terms_count, sizeof(GrB_Matrix));
 	if (!beta_edges) {
-		grammar_free(&beta_grammar);
+		if (beta_owned) {
+			grammar_free(&beta_grammar);
+		}
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
 	}
 
 	GRB_TRY(run_cfl_step(&alpha_graph, beta_grammar, GRAMMAR_TAG_BETA, target_path,
 						 cache, &beta_reach, &beta_edges, &target_found));
-	grammar_free(&beta_grammar);
+	if (beta_owned) {
+		grammar_free(&beta_grammar);
+	}
 	idr_graph_free(&alpha_graph);
 
 	if (target_path != NULL && !target_found) {
@@ -311,8 +332,8 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		GrB_Matrix_free(&project_reach);
 
 		// Recursive refinement
-		GRB_TRY(mutual_refinement(result, final_graph, grammar_type, valueflow,
-								  filter_empty, target_path, cache));
+		GRB_TRY(mutual_refinement(result, final_graph, grammar_type, custom_grammar,
+								  valueflow, filter_empty, target_path, cache));
 	}
 
 cleanup:
@@ -352,13 +373,11 @@ cleanup:
 	return info;
 }
 
-GrB_Info mutual_refinement_with_components(GrB_Matrix *result, IdrGraph *components,
-										   GrB_Index **vertex_maps,
-										   GrB_Index comp_count, GrB_Index global_n,
-										   IdrGrammarType grammar_type,
-										   bool valueflow, bool filter_empty,
-										   const TargetPath *target_path,
-										   MRCache *cache) {
+GrB_Info mutual_refinement_with_components(
+	GrB_Matrix *result, IdrGraph *components, GrB_Index **vertex_maps,
+	GrB_Index comp_count, GrB_Index global_n, IdrGrammarType grammar_type,
+	const IdrGrammar *custom_grammar, bool valueflow, bool filter_empty,
+	const TargetPath *target_path, MRCache *cache) {
 	GrB_Info info = GrB_SUCCESS;
 
 	GrB_Matrix single_path = NULL;
@@ -409,15 +428,16 @@ GrB_Info mutual_refinement_with_components(GrB_Matrix *result, IdrGraph *compone
 
 			TargetPath local_target = {.src = local_src, .tgt = local_tgt};
 			GRB_TRY(mutual_refinement_single(&comp_result, to_process, consume,
-											 grammar_type, valueflow, filter_empty,
-											 &local_target, cache));
+											 grammar_type, custom_grammar, valueflow,
+											 filter_empty, &local_target, cache));
 			if (reduced_owned) {
 				idr_graph_free(&reduced_comp);
 				reduced_owned = false;
 			}
 		} else {
 			GRB_TRY(mutual_refinement_single(&comp_result, comp, true, grammar_type,
-											 valueflow, filter_empty, NULL, cache));
+											 custom_grammar, valueflow, filter_empty,
+											 NULL, cache));
 			idr_graph_free(comp);
 		}
 
@@ -445,7 +465,8 @@ cleanup:
 }
 
 GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
-						   IdrGrammarType grammar_type, bool valueflow,
+						   IdrGrammarType grammar_type,
+						   const IdrGrammar *custom_grammar, bool valueflow,
 						   bool filter_empty, const TargetPath *target_path,
 						   MRCache *cache) {
 	GrB_Info info = GrB_SUCCESS;
@@ -455,11 +476,11 @@ GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
 	GrB_Index comp_count = 0;
 
 	GRB_TRY(split_IdrGraph_into_components(graph, &components, &vertex_maps,
-										   &comp_count));
+										   &comp_count, custom_grammar != NULL));
 
 	GRB_TRY(mutual_refinement_with_components(
 		result, components, vertex_maps, comp_count, graph->n, grammar_type,
-		valueflow, filter_empty, target_path, cache));
+		custom_grammar, valueflow, filter_empty, target_path, cache));
 
 cleanup:
 	for (GrB_Index c = 0; c < comp_count; c++) {
