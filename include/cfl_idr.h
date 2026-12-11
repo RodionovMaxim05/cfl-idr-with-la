@@ -24,6 +24,12 @@ typedef enum {
 	IDR_ALIAS_ADDR_BAR,	  ///< Reverse address-of edge (`addr_bar`)
 	IDR_ALIAS_COPY,		  ///< Forward copy/assignment edge (`copy`)
 	IDR_ALIAS_COPY_BAR,	  ///< Reverse copy/assignment edge (`copy_bar`)
+	IDR_ALIAS_STORE,	  ///< Forward store edge (`store`)
+	IDR_ALIAS_STORE_BAR,  ///< Reverse store edge (`store_bar`)
+	IDR_ALIAS_LOAD,		  ///< Forward load edge (`load`)
+	IDR_ALIAS_LOAD_BAR,	  ///< Reverse load edge (`load_bar`)
+	IDR_ALIAS_VGEP,		  ///< Forward variant GEP edge (`vgep`)
+	IDR_ALIAS_VGEP_BAR,	  ///< Reverse variant GEP edge (`vgep_bar`)
 	IDR_ALIAS_TERMS_COUNT ///< Number of predefined alias terminal types
 } IdrAliasTerm;
 
