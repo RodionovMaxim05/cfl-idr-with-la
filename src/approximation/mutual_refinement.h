@@ -32,23 +32,26 @@
  * 5. **Check convergence**: If graph unchanged, return intersection of all phases
  * 6. **Recursive refinement**: Otherwise, recurse on the refined graph
  *
- * @param[out] result        On success, a newly allocated `GrB_Matrix` (n × n,
- *                           `GrB_BOOL`) holding the over-approximation.
- * @param[in]  graph         Input graph to analyze. Must not be `NULL`.
- * @param[in]  grammar_type  Grammar variant controlling refinement behavior
- *                           (see `IdrGrammarType`).
- * @param[in]  valueflow     If `true`, apply value-flow specific post-processing
- *                           via `apply_valueflow_over_approx`.
- * @param[in]  filter_empty  If `true`, remove parenthesis/bracket types where
- *                           either the opening or closing matrix is empty.
- * @param[in]  target_path   Optional target path for on-demand analysis.
- *                           Pass `NULL` for full all-pairs analysis.
- * @param[in]  cache         Cache for intermediate CFL-reachability results.
+ * @param[out] result          On success, a newly allocated `GrB_Matrix` (n × n,
+ *                             `GrB_BOOL`) holding the over-approximation.
+ * @param[in]  graph           Input graph to analyze. Must not be `NULL`.
+ * @param[in]  grammar_type    Grammar variant controlling refinement behavior
+ *                             (see `IdrGrammarType`).
+ * @param[in]  custom_grammar  Optional custom grammar overriding the Beta phase.
+ *                             Pass `NULL` to use the built-in Beta grammar.
+ * @param[in]  valueflow       If `true`, apply value-flow specific post-processing
+ *                             via `apply_valueflow_over_approx`.
+ * @param[in]  filter_empty    If `true`, remove parenthesis/bracket types where
+ *                             either the opening or closing matrix is empty.
+ * @param[in]  target_path     Optional target path for on-demand analysis.
+ *                             Pass `NULL` for full all-pairs analysis.
+ * @param[in]  cache           Cache for intermediate CFL-reachability results.
  *
  * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
  */
 GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
-						   IdrGrammarType grammar_type, bool valueflow,
+						   IdrGrammarType grammar_type,
+						   const IdrGrammar *custom_grammar, bool valueflow,
 						   bool filter_empty, const TargetPath *target_path,
 						   MRCache *cache);
 
@@ -65,25 +68,26 @@ GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
  * - Each component is optionally reduced via `remove_not_path` to eliminate
  *   vertices not lying on any path between the local source/target.
  *
- * @param[out] result        Global output matrix (global_n × global_n, `GrB_BOOL`).
- * @param[in]  components    Array of `comp_count` component graphs.
- * @param[in]  vertex_maps   Array of vertex mappings: `vertex_maps[c][local_idx]`
- *                           maps to global vertex index.
- * @param[in]  comp_count    Number of components in the arrays.
- * @param[in]  global_n      Total number of vertices in the original graph.
- * @param[in]  grammar_type  Grammar variant for refinement (see `IdrGrammarType`).
- * @param[in]  valueflow     If `true`, apply value-flow post-processing.
- * @param[in]  filter_empty  If `true`, filter empty parenthesis/bracket pairs.
- * @param[in]  target_path   Optional target path for on-demand analysis.
- *                           Pass `NULL` for full all-pairs analysis.
- * @param[in]  cache         Cache for intermediate results.
+ * @param[out] result          Global output matrix (global_n × global_n,
+ *                             `GrB_BOOL`).
+ * @param[in]  components      Array of `comp_count` component graphs.
+ * @param[in]  vertex_maps     Array of vertex mappings: `vertex_maps[c][local_idx]`
+ *                             maps to global vertex index.
+ * @param[in]  comp_count      Number of components in the arrays.
+ * @param[in]  global_n        Total number of vertices in the original graph.
+ * @param[in]  grammar_type    Grammar variant for refinement (see `IdrGrammarType`).
+ * @param[in]  custom_grammar  Optional custom grammar overriding the Beta phase.
+ *                             Pass `NULL` to use the built-in Beta grammar.
+ * @param[in]  valueflow       If `true`, apply value-flow post-processing.
+ * @param[in]  filter_empty    If `true`, filter empty parenthesis/bracket pairs.
+ * @param[in]  target_path     Optional target path for on-demand analysis.
+ *                             Pass `NULL` for full all-pairs analysis.
+ * @param[in]  cache           Cache for intermediate results.
  *
  * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
  */
-GrB_Info mutual_refinement_with_components(GrB_Matrix *result, IdrGraph *components,
-										   GrB_Index **vertex_maps,
-										   GrB_Index comp_count, GrB_Index global_n,
-										   IdrGrammarType grammar_type,
-										   bool valueflow, bool filter_empty,
-										   const TargetPath *target_path,
-										   MRCache *cache);
+GrB_Info mutual_refinement_with_components(
+	GrB_Matrix *result, IdrGraph *components, GrB_Index **vertex_maps,
+	GrB_Index comp_count, GrB_Index global_n, IdrGrammarType grammar_type,
+	const IdrGrammar *custom_grammar, bool valueflow, bool filter_empty,
+	const TargetPath *target_path, MRCache *cache);

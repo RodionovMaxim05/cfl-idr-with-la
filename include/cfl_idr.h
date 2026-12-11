@@ -6,6 +6,7 @@
  */
 
 #include <GraphBLAS.h>
+#include <LAGraphX.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -73,6 +74,35 @@ typedef enum {
 } IdrGrammarType;
 
 /**
+ * @brief Custom grammar specification in EWCNF format.
+ *
+ * ### Symbol Numbering in `rules`
+ * Every symbol referenced in `LAGraph_rule_EWCNF` is an integer in
+ * `[0, nonterms_count + terms_count - 1]`:
+ * - **Nonterminals**: `[0 .. nonterms_count - 1]`, where `0` is the start
+ *   nonterminal.
+ * - **Terminals**: `nonterms_count + term_offset`, where `term_offset` is in
+ *   `[0 .. terms_count - 1]`.
+ *
+ * ### Terminal Offset Layout (`term_offset`)
+ * Terminal offsets follow the linear matrix layout of the target `IdrGraph`:
+ * - `[0 .. n_par - 1]`                           -> `open_par[0 .. n_par - 1]`
+ * - `[n_par .. 2*n_par - 1]`                     -> `close_par[0 .. n_par - 1]`
+ * - `[2*n_par .. 2*n_par + n_bra - 1]`           -> `open_bra[0 .. n_bra - 1]`
+ * - `[2*n_par + n_bra .. 2*(n_par + n_bra) - 1]` -> `close_bra[0 .. n_bra - 1]`
+ * - `[base]` (only if `graph->normal != NULL`)   -> `normal`, where
+ *                                                   `base = 2*(n_par + n_bra)`
+ * - `[plain_base .. plain_base + n_plain - 1]`   -> `plain[0 .. n_plain - 1]`,
+ *   where `plain_base = base + (graph->normal != NULL ? 1 : 0)`
+ */
+typedef struct {
+	int64_t nonterms_count;			 ///< Number of nonterminals (0 is start symbol)
+	int64_t terms_count;			 ///< Total number of terminal symbols
+	int64_t rules_count;			 ///< Number of production rules
+	const LAGraph_rule_EWCNF *rules; ///< Production rules in EWCNF format
+} IdrGrammar;
+
+/**
  * @brief Releases all GraphBLAS matrices contained in an `IdrGraph`.
  *
  * Calls `GrB_Matrix_free` on every matrix stored in `g` (`normal`, all elements of
@@ -126,6 +156,45 @@ GrB_Info idr_get_under_approx(GrB_Matrix *result, const IdrGraph *graph,
 GrB_Info idr_get_over_approx(GrB_Matrix *result, const IdrGraph *graph,
 							 IdrGrammarType grammar_type, GrB_Matrix under_approx,
 							 bool valueflow, bool filter_empty);
+
+/**
+ * @brief Computes a refined over-approximation using a custom field-sensitive
+ * grammar.
+ *
+ * Behaves like `idr_get_over_approx`, except that when `custom_grammar` is
+ * non-`NULL`, the built-in field-sensitive refinement phase is replaced by
+ * `custom_grammar` while the context-sensitive phase continues to use
+ * `grammar_type`.
+ * When `custom_grammar` is `NULL`, this function is identical to
+ * `idr_get_over_approx`.
+ *
+ * @param[out] result          On success, a newly allocated `GrB_Matrix` (n × n,
+ *                             `GrB_BOOL`).
+ * @param[in]  graph           Input graph to analyze.  Must not be NULL.
+ * @param[in]  grammar_type    Grammar variant used for the context-sensitive phases
+ *                             (see `IdrGrammarType`).
+ * @param[in]  custom_grammar  Optional EWCNF specification overriding the
+ *                             field-sensitive grammar (see `IdrGrammar`).
+ *                             Pass `NULL` to use the built-in field-sensitive
+ *                             grammar associated with `grammar_type`.
+ * @param[in]  under_approx    Optional under-approximation matrix produced by
+ *                             `idr_get_under_approx`.  Pass `NULL` to skip
+ *                             condensation.
+ * @param[in]  valueflow       If `true`, apply value-flow specific optimizations
+ *                             and constraints.
+ * @param[in]  filter_empty    If `true`, remove parenthesis / square bracket
+ *                             types where either the opening or closing matrix
+ *                             is empty.  Must be `false` when `custom_grammar`
+ *                             is non-`NULL` so terminal indices remain aligned
+ *                             with `graph`.
+ *
+ * @return `GrB_SUCCESS` on success, or a GraphBLAS error code otherwise.
+ */
+GrB_Info idr_get_over_approx_custom(GrB_Matrix *result, const IdrGraph *graph,
+									IdrGrammarType grammar_type,
+									const IdrGrammar *custom_grammar,
+									GrB_Matrix under_approx, bool valueflow,
+									bool filter_empty);
 
 /**
  * @brief Filters vertices from the graph that cannot participate in value-flow

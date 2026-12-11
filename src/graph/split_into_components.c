@@ -41,7 +41,8 @@ static int compare_vertex_comp(const void *a, const void *b) {
  * @return `GrB_SUCCESS` on success, or a GraphBLAS error code on failure.
  */
 static GrB_Info extract_component_IdrGraph(IdrGraph *out, const IdrGraph *graph,
-										   GrB_Index *verts, GrB_Index verts_count) {
+										   GrB_Index *verts, GrB_Index verts_count,
+										   bool preserve_layout) {
 	GrB_Info info = GrB_SUCCESS;
 
 	*out = (IdrGraph){0};
@@ -73,10 +74,12 @@ static GrB_Info extract_component_IdrGraph(IdrGraph *out, const IdrGraph *graph,
 								   verts_count, verts, verts_count, NULL));
 
 		GrB_Index op_nnz = 0, cp_nnz = 0;
-		GRB_TRY(GrB_Matrix_nvals(&op_nnz, op));
-		GRB_TRY(GrB_Matrix_nvals(&cp_nnz, cp));
+		if (!preserve_layout) {
+			GRB_TRY(GrB_Matrix_nvals(&op_nnz, op));
+			GRB_TRY(GrB_Matrix_nvals(&cp_nnz, cp));
+		}
 
-		if (op_nnz > 0 || cp_nnz > 0) {
+		if (preserve_layout || op_nnz > 0 || cp_nnz > 0) {
 			open_par[out->n_par] = op;
 			close_par[out->n_par] = cp;
 			out->n_par++;
@@ -97,10 +100,12 @@ static GrB_Info extract_component_IdrGraph(IdrGraph *out, const IdrGraph *graph,
 								   verts_count, verts, verts_count, NULL));
 
 		GrB_Index ob_nnz = 0, cb_nnz = 0;
-		GRB_TRY(GrB_Matrix_nvals(&ob_nnz, ob));
-		GRB_TRY(GrB_Matrix_nvals(&cb_nnz, cb));
+		if (!preserve_layout) {
+			GRB_TRY(GrB_Matrix_nvals(&ob_nnz, ob));
+			GRB_TRY(GrB_Matrix_nvals(&cb_nnz, cb));
+		}
 
-		if (ob_nnz > 0 || cb_nnz > 0) {
+		if (preserve_layout || ob_nnz > 0 || cb_nnz > 0) {
 			open_bra[out->n_bra] = ob;
 			close_bra[out->n_bra] = cb;
 			out->n_bra++;
@@ -117,13 +122,17 @@ static GrB_Info extract_component_IdrGraph(IdrGraph *out, const IdrGraph *graph,
 								   verts, verts_count, NULL));
 
 		GrB_Index nm_nnz = 0;
-		GRB_TRY(GrB_Matrix_nvals(&nm_nnz, nm));
-		if (nm_nnz > 0) {
+		if (!preserve_layout) {
+			GRB_TRY(GrB_Matrix_nvals(&nm_nnz, nm));
+		}
+
+		if (preserve_layout || nm_nnz > 0) {
 			out->normal = nm;
 		} else {
 			GrB_Matrix_free(&nm);
 		}
 	}
+
 	for (int64_t i = 0; i < graph->n_plain; i++) {
 		GRB_TRY(GrB_Matrix_new(&plain[i], GrB_BOOL, verts_count, verts_count));
 		if (graph->plain[i] != NULL) {
@@ -165,7 +174,7 @@ cleanup:
 GrB_Info split_IdrGraph_into_components(const IdrGraph *graph,
 										IdrGraph **out_components,
 										GrB_Index ***out_vertex_maps,
-										GrB_Index *out_count) {
+										GrB_Index *out_count, bool preserve_layout) {
 	GrB_Info info = GrB_SUCCESS;
 	char msg[LAGRAPH_MSG_LEN];
 	GrB_Index n = graph->n;
@@ -257,7 +266,7 @@ GrB_Info split_IdrGraph_into_components(const IdrGraph *graph,
 			}
 
 			GrB_Info extract_info = extract_component_IdrGraph(
-				&components[valid_count], graph, verts, count);
+				&components[valid_count], graph, verts, count, preserve_layout);
 			if (extract_info < GrB_SUCCESS) {
 				free(verts);
 				info = extract_info;

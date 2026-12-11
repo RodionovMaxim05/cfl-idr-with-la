@@ -995,15 +995,15 @@ MRGrammar_t dyck_alpha_grammar_k_parity_exclude(int64_t n_par, int64_t n_bra,
  * Start: S
  *
  * Basic balanced language:
- * B -> eps | N B | C_i B | D_i B | A_i F_i
+ * B -> eps | N B | C_i B | D_i B | P_i B | A_i F_i
  * F_i -> B H_i
  * H_i -> B_i B
  *
  * Ascent along stack U (unmatched returns `)_i` above B):
- * U -> eps | N B | C_i B | D_i B | A_i F_i | U H_i
+ * U -> eps | N B | C_i B | D_i B | P_i B | A_i F_i | U H_i
  *
  * A complete reachable path S (an ascent U, followed by a descent `(_i` + any S):
- * S -> eps | N B | C_i B | D_i B | A_i F_i | U H_i | S K_i
+ * S -> eps | N B | C_i B | D_i B | P_i B | A_i F_i | U H_i | S K_i
  * K_i -> A_i B
  *
  * Terminals:
@@ -1012,11 +1012,13 @@ MRGrammar_t dyck_alpha_grammar_k_parity_exclude(int64_t n_par, int64_t n_bra,
  * B_i -> `)_i`
  * C_i -> `[_i`
  * D_i -> `]_i`
+ * P_i -> `plain_i`
  */
 MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
-												  bool has_normal) {
-	int64_t nonterms_count = 3 + 5 * n_par + 2 * n_bra + (has_normal ? 1 : 0);
-	int64_t terms_count = 2 * n_par + 2 * n_bra + (has_normal ? 1 : 0);
+												  bool has_normal, int64_t n_plain) {
+	int64_t nonterms_count =
+		3 + 5 * n_par + 2 * n_bra + (has_normal ? 1 : 0) + n_plain;
+	int64_t terms_count = 2 * n_par + 2 * n_bra + (has_normal ? 1 : 0) + n_plain;
 
 	int64_t rules_count = 3;
 	if (has_normal) {
@@ -1027,6 +1029,9 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
 	}
 	if (n_bra > 0) {
 		rules_count += 8;
+	}
+	if (n_plain > 0) {
+		rules_count += 4;
 	}
 
 	MRGrammarConfig config = {.kind = MR_GRAMMAR_ALPHA, .exclude_index = -1};
@@ -1063,7 +1068,9 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
 	int32_t D_0 = (n_bra > 0) ? offset : -1;
 	offset += (int32_t)n_bra;
 
-	int32_t NT_N = has_normal ? (int32_t)(nonterms_count - 1) : -1;
+	int32_t NT_N = has_normal ? offset++ : -1;
+	int32_t P_0 = (n_plain > 0) ? offset : -1;
+	offset += (int32_t)n_plain;
 
 	// --- Terminal IDs ---
 
@@ -1077,7 +1084,8 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
 	int32_t t_bra_close_0 = t_idx;
 	t_idx += (int32_t)n_bra;
 
-	int32_t t_normal_idx = has_normal ? t_idx : -1;
+	int32_t t_normal_idx = has_normal ? t_idx++ : -1;
+	int32_t t_plain_0 = (n_plain > 0) ? t_idx : -1;
 
 	// --- Rules ---
 
@@ -1093,6 +1101,25 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
 		rules[r++] = (LAGraph_rule_EWCNF){NT_START, NT_N, NT_B, 0, 0, NULL};
 		// N -> `normal`
 		rules[r++] = (LAGraph_rule_EWCNF){NT_N, TERM(t_normal_idx), -1, 0, 0, NULL};
+	}
+
+	if (n_plain > 0) {
+		uint32_t count = (uint32_t)n_plain;
+		// B -> P_i B, U -> P_i B, S -> P_i B
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_B, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_U, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_START, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		// P_i -> `plain_i`
+		rules[r++] = (LAGraph_rule_EWCNF){P_0,
+										  TERM(t_plain_0),
+										  -1,
+										  count,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 	}
 
 	// Rules for parentheses
@@ -1214,28 +1241,29 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar(int64_t n_par, int64_t n_bra,
  * Start: S_0
  *
  * Basic balanced language with bracket parity mask m:
- * B_m -> eps (m = 0) | N B_m | M_{b,j} B_{m ^ (1 << b)} | E_{im,i} B_{m ^ im}
+ * B_m -> eps (m=0) | N B_m | P_i B_m | M_{b,j} B_{m ^ (1<<b)} | E_{im,i} B_{m ^ im}
  * E_{im,i} -> A_i G_{im,i}
  * G_{im,i} -> B_{im} B_i
  *
  * Ascent along stack U (unmatched returns `)_i` above B):
- * U_m -> eps (m = 0) | N B_m | M_{b,j} B_{m ^ (1 << b)} | E_{im,i} B_{m ^ im} |
- * H_{im,i} B_{m ^ im} H_{im,i} -> U_{im} B_i
+ * U_m -> eps (m=0) | N B_m | P_i B_m | M_{b,j} B_{m ^ (1<<b)} | E_{im,i} B_{m ^ im}
+ *        | H_{im,i} B_{m ^ im}
+ * H_{im,i} -> U_{im} B_i
  *
  * A complete reachable path S (an ascent U, followed by a descent `(_i` + any S):
- * S_m -> eps (m = 0) | N B_m | M_{b,j} B_{m ^ (1 << b)} | E_{im,i} B_{m ^ im} |
- * H_{im,i} B_{m ^ im} | K_{im,i} B_{m ^ im} K_{im,i} -> S_{im} A_i
+ * S_m -> eps (m=0) | N B_m | P_i B_m | M_{b,j} B_{m ^ (1<<b)} | E_{im,i} B_{m ^ im}
+ *        | H_{im,i} B_{m ^ im} | K_{im,i} B_{m ^ im}
+ * K_{im,i} -> S_{im} A_i
  *
  * Terminals:
  * N -> `normal`
  * A_i -> `(_i`
  * B_i -> `)_i`
  * M_{b,j} -> `[_{b,j}` | `]_{b,j}`
+ * P_i -> `plain_i`
  */
-MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(int64_t n_par,
-														   int64_t n_bra,
-														   bool has_normal,
-														   int64_t k) {
+MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(
+	int64_t n_par, int64_t n_bra, bool has_normal, int64_t n_plain, int64_t k) {
 	int64_t num_states = (int64_t)1 << k; // N = 2^k
 	uint32_t R = 1;						  // without a state machine
 
@@ -1264,32 +1292,37 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(int64_t n_par,
 	//   we need E, G, H, and K.
 	//   Total: 4 * n_par * num_states
 	// N:                                      1 (if has_normal)
+	// P_i:                                    n_plain
 	int64_t nonterms_count = 3 * num_states + 2 * n_par + n_bra +
-							 4 * (n_par * num_states) + (has_normal ? 1 : 0);
+							 4 * (n_par * num_states) + (has_normal ? 1 : 0) +
+							 n_plain;
 
 	// Terminal counts:
 	// par_open_i, par_close_i: 2 * n_par
 	// bra_open_i, bra_close_i: 2 * n_bra
 	// `normal`               : 1 (if has_normal)
-	int64_t terms_count = 2 * n_par + 2 * n_bra + (has_normal ? 1 : 0);
+	// `plain_i`              : n_plain
+	int64_t terms_count = 2 * n_par + 2 * n_bra + (has_normal ? 1 : 0) + n_plain;
 
 	// Rules count:
-	// B_0 -> eps, U_0 -> eps, S_0 -> eps:            3
-	// B_m -> N B_m, U_m -> N B_m, S_m -> N B_m:      3 (if has_normal)
-	// N -> `normal`:                                 1 (if has_normal)
-	// Terminal rules for A_i, B_i:                   2 (if n_par > 0)
-	// M_{b,j} -> open_{b,j} by groups:               active_groups
-	// M_{b,j} -> close_{b,j} by groups:              active_groups
-	// B_m, U_m, S_m -> M_{b,j} B_{m ^ (1 << b)}:     3 * active_groups
-	// E_{im,i} -> A_i G_{im,i}:                      1 (if n_par > 0)
-	// G_{im,i} -> B_im B_i:                          1 (if n_par > 0)
-	// H_{im,i} -> U_im B_i:                          1 (if n_par > 0)
-	// K_{im,i} -> S_im A_i:                          1 (if n_par > 0)
-	// B_m, U_m, S_m -> E_{im,i} B_{m ^ im}:          3 (if n_par > 0)
-	// U_m, S_m -> H_{im,i} B_{m ^ im}:               2 (if n_par > 0)
-	// S_m -> K_{im,i} B_{m ^ im}:                    1 (if n_par > 0)
-	int64_t rules_to_alloc =
-		3 + (has_normal ? 4 : 0) + 5 * active_groups + (n_par > 0 ? 12 : 0);
+	// B_0 -> eps, U_0 -> eps, S_0 -> eps:              3
+	// B_m -> N B_m, U_m -> N B_m, S_m -> N B_m:        3 (if has_normal)
+	// N -> `normal`:                                   1 (if has_normal)
+	// B_m -> P_i B_m, U_m -> P_i B_m, S_m -> P_i B_m:  3 (if n_plain > 0)
+	// P_i -> `plain_i`:                                1 (if n_plain > 0)
+	// Terminal rules for A_i, B_i:                     2 (if n_par > 0)
+	// M_{b,j} -> open_{b,j} by groups:                 active_groups
+	// M_{b,j} -> close_{b,j} by groups:                active_groups
+	// B_m, U_m, S_m -> M_{b,j} B_{m ^ (1 << b)}:       3 * active_groups
+	// E_{im,i} -> A_i G_{im,i}:                        1 (if n_par > 0)
+	// G_{im,i} -> B_im B_i:                            1 (if n_par > 0)
+	// H_{im,i} -> U_im B_i:                            1 (if n_par > 0)
+	// K_{im,i} -> S_im A_i:                            1 (if n_par > 0)
+	// B_m, U_m, S_m -> E_{im,i} B_{m ^ im}:            3 (if n_par > 0)
+	// U_m, S_m -> H_{im,i} B_{m ^ im}:                 2 (if n_par > 0)
+	// S_m -> K_{im,i} B_{m ^ im}:                      1 (if n_par > 0)
+	int64_t rules_to_alloc = 3 + (has_normal ? 4 : 0) + (n_plain > 0 ? 4 : 0) +
+							 5 * active_groups + (n_par > 0 ? 12 : 0);
 
 	MRGrammarConfig config = {.kind = MR_GRAMMAR_ALPHA, .exclude_index = -1};
 	MRGrammar_t gr =
@@ -1326,7 +1359,10 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(int64_t n_par,
 	offset += (int32_t)(n_par * num_states);
 	int32_t K_base = offset;
 	offset += (int32_t)(n_par * num_states);
-	int32_t NT_N = has_normal ? (int32_t)(nonterms_count - 1) : -1;
+
+	int32_t NT_N = has_normal ? offset++ : -1;
+	int32_t P_0 = (n_plain > 0) ? offset : -1;
+	offset += (int32_t)n_plain;
 
 	// --- Terminal IDs ---
 
@@ -1346,7 +1382,8 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(int64_t n_par,
 		t_idx += bra_group_size[b];
 	}
 
-	int32_t t_normal_idx = has_normal ? t_idx : -1;
+	int32_t t_normal_idx = has_normal ? t_idx++ : -1;
+	int32_t t_plain_0 = (n_plain > 0) ? t_idx : -1;
 
 	// --- PAT Roles ---
 	LAGraph_Pat_role S_role = {LAGraph_PAT_SYM_S, NT_START, /*mask_stride=*/1, 0, 0};
@@ -1424,6 +1461,50 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(int64_t n_par,
 		rules[r++] = (LAGraph_rule_EWCNF){NT_START, NT_N, NT_B, 0, 0, d_scale_s};
 		// N -> `normal`
 		rules[r++] = (LAGraph_rule_EWCNF){NT_N, TERM(t_normal_idx), -1, 0, 0, NULL};
+	}
+
+	if (n_plain > 0) {
+		uint32_t count = (uint32_t)n_plain;
+
+		const LAGraph_rule_Pat *d_scale_plain_b =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_SCALE,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = R,
+									   .idx_count = count,
+									   .role = {B_role, plain, B_role}});
+
+		const LAGraph_rule_Pat *d_scale_plain_u =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_SCALE,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = R,
+									   .idx_count = count,
+									   .role = {U_role, plain, B_role}});
+
+		const LAGraph_rule_Pat *d_scale_plain_s =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_SCALE,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = R,
+									   .idx_count = count,
+									   .role = {S_role, plain, B_role}});
+
+		// B_m -> P_i B_m, U_m -> P_i B_m, S_m -> P_i B_m
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_B, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, d_scale_plain_b};
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_U, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, d_scale_plain_u};
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_START, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, d_scale_plain_s};
+		// P_i -> `plain_i`
+		rules[r++] = (LAGraph_rule_EWCNF){P_0,
+										  TERM(t_plain_0),
+										  -1,
+										  count,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 	}
 
 	// Terminal rules for A_i, B_i

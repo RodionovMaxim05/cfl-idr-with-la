@@ -38,6 +38,8 @@
  *                             of vertices in component `c`. Ownership transferred.
  * @param[out] out_count       Number of components produced (excluding isolated
  *                             single-vertex components).
+ * @param[in]  preserve_layout If `true`, retain all parenthesis/bracket pairs and
+ *                             `normal` even if empty in the extracted component.
  *
  * @return `GrB_SUCCESS` on success, or a GraphBLAS/LAGraph error code on failure.
  *
@@ -47,4 +49,4 @@
 GrB_Info split_IdrGraph_into_components(const IdrGraph *graph,
 										IdrGraph **out_components,
 										GrB_Index ***out_vertex_maps,
-										GrB_Index *out_count);
+										GrB_Index *out_count, bool preserve_layout);
