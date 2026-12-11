@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
-project(cfl-idr-with-la LANGUAGES C)
+project(cfl-idr-with-la LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(CFL_IDR_BUILD_EXECUTABLE "Build main executable" ${PROJECT_IS_TOP_LEVEL})
 option(CFL_IDR_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
