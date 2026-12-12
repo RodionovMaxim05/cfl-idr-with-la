@@ -17,20 +17,33 @@ extern "C" {
 /**
  * @brief Standard indices into `IdrGraph` plain for alias-analysis terminals.
  *
- * Used by grammars in the `IDR_ALIAS*` family.
+ * Used by grammars in the `IDR_ALIAS*` family:
+ * - Indices `[0 .. IDR_ALIAS_BASE_TERMS_COUNT - 1]` hold base intraprocedural
+ *   terminals shared between both refinement phases.
+ * - Indices `[IDR_ALIAS_BASE_TERMS_COUNT .. IDR_ALIAS_TERMS_COUNT - 1]` hold
+ *   aggregated directed interprocedural edges (`call` / `ret` and their inverses).
+ *   These terminals are hidden from the context-sensitive grammar — which models
+ *   calls and returns via paired parentheses (`open_par` / `close_par`) — and are
+ *   visible only to the field-sensitive phase.
  */
 typedef enum {
-	IDR_ALIAS_ADDR = 0,	  ///< Forward address-of edge (`addr`)
-	IDR_ALIAS_ADDR_BAR,	  ///< Reverse address-of edge (`addr_bar`)
-	IDR_ALIAS_COPY,		  ///< Forward copy/assignment edge (`copy`)
-	IDR_ALIAS_COPY_BAR,	  ///< Reverse copy/assignment edge (`copy_bar`)
-	IDR_ALIAS_STORE,	  ///< Forward store edge (`store`)
-	IDR_ALIAS_STORE_BAR,  ///< Reverse store edge (`store_bar`)
-	IDR_ALIAS_LOAD,		  ///< Forward load edge (`load`)
-	IDR_ALIAS_LOAD_BAR,	  ///< Reverse load edge (`load_bar`)
-	IDR_ALIAS_VGEP,		  ///< Forward variant GEP edge (`vgep`)
-	IDR_ALIAS_VGEP_BAR,	  ///< Reverse variant GEP edge (`vgep_bar`)
-	IDR_ALIAS_TERMS_COUNT ///< Number of predefined alias terminal types
+	IDR_ALIAS_ADDR = 0,			///< Forward address-of edge (`addr`)
+	IDR_ALIAS_ADDR_BAR,			///< Reverse address-of edge (`addr_bar`)
+	IDR_ALIAS_COPY,				///< Forward copy/assignment edge (`copy`)
+	IDR_ALIAS_COPY_BAR,			///< Reverse copy/assignment edge (`copy_bar`)
+	IDR_ALIAS_STORE,			///< Forward store edge (`store`)
+	IDR_ALIAS_STORE_BAR,		///< Reverse store edge (`store_bar`)
+	IDR_ALIAS_LOAD,				///< Forward load edge (`load`)
+	IDR_ALIAS_LOAD_BAR,			///< Reverse load edge (`load_bar`)
+	IDR_ALIAS_VGEP,				///< Forward variant GEP edge (`vgep`)
+	IDR_ALIAS_VGEP_BAR,			///< Reverse variant GEP edge (`vgep_bar`)
+	IDR_ALIAS_BASE_TERMS_COUNT, ///< Number of base alias terminal types
+
+	IDR_ALIAS_CALL = IDR_ALIAS_BASE_TERMS_COUNT, ///< Forward call edge (`call`)
+	IDR_ALIAS_CALL_BAR,							 ///< Reverse call edge (`call_bar`)
+	IDR_ALIAS_RET,								 ///< Forward return edge (`ret`)
+	IDR_ALIAS_RET_BAR,							 ///< Reverse return edge (`ret_bar`)
+	IDR_ALIAS_TERMS_COUNT ///< Total number of alias terminal types
 } IdrAliasTerm;
 
 /**

@@ -137,9 +137,9 @@ MRGrammar_t get_exclude_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
  * @param[in] has_normal    Whether to include an epsilon/unlabeled edge terminal.
  * @param[in] n_plain       Number of extra ordinary (non-bracket) terminal types
  *                          in the graph.  Required for alias grammars
- *                          (`IDR_ALIAS*`), where `n_plain >= IDR_ALIAS_TERMS_COUNT`
- *                          and indices `0 .. IDR_ALIAS_TERMS_COUNT - 1` correspond
- *                          to `IdrAliasTerm`; ignored for non-alias grammars.
+ *                          (`IDR_ALIAS*`), where `n_plain >=
+ *                          IDR_ALIAS_BASE_TERMS_COUNT`; ignored for non-alias
+ *                          grammars.
  *
  * @return A fully initialized Alpha `MRGrammar_t` configured for the specified
  *         analysis, or a zeroed struct on allocation failure.

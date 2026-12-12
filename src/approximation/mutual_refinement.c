@@ -52,6 +52,187 @@ static GrB_Info matrix_intersect3(GrB_Matrix *result, GrB_Matrix A, GrB_Matrix B
 	} while (0)
 
 /**
+ * @brief Propagates directed `call`/`ret` `plain` matrices hidden from the `alpha`
+ * phase into `alpha_graph`.
+ *
+ * When `src_graph` provides the full `IdrAliasTerm` layout (`IDR_ALIAS_TERMS_COUNT`)
+ * while `alpha` only processed the base terminals (`IDR_ALIAS_BASE_TERMS_COUNT`),
+ * this helper expands `alpha_graph->plain` and populates slots
+ * `[IDR_ALIAS_BASE_TERMS_COUNT .. IDR_ALIAS_TERMS_COUNT - 1]` by masking each
+ * directed matrix in `src_graph` with the union of surviving `alpha_graph`
+ * parentheses (`open_par` for `call` and `ret_bar`; `close_par` for `ret` and
+ * `call_bar`).
+ *
+ * No-op if `src_graph` does not contain the directed alias slots or
+ * `alpha_n_plain != IDR_ALIAS_BASE_TERMS_COUNT`.
+ *
+ * @param[in,out] alpha_graph    Graph produced by the `alpha` phase whose `plain`
+ *                               array will be expanded.
+ * @param[in]     src_graph      Input graph to the `alpha` phase holding the
+ *                               directed `call`/`ret` matrices.
+ * @param[in]     alpha_n_plain  Number of `plain` terminals processed by the `alpha`
+ *                               grammar.
+ *
+ * @return `GrB_SUCCESS` on success, or a GraphBLAS error code on failure.
+ */
+static GrB_Info propagate_plain_to_alpha(IdrGraph *alpha_graph,
+										 const IdrGraph *src_graph,
+										 int64_t alpha_n_plain) {
+	if (src_graph->n_plain < IDR_ALIAS_TERMS_COUNT ||
+		alpha_n_plain != IDR_ALIAS_BASE_TERMS_COUNT) {
+		return GrB_SUCCESS;
+	}
+
+	GrB_Info info = GrB_SUCCESS;
+	const GrB_Index n = alpha_graph->n;
+	GrB_Matrix open_union = NULL;
+	GrB_Matrix close_union = NULL;
+
+	GrB_Matrix *expanded_plain =
+		(GrB_Matrix *)realloc((void *)alpha_graph->plain,
+							  (size_t)IDR_ALIAS_TERMS_COUNT * sizeof(GrB_Matrix));
+	if (!expanded_plain) {
+		return GrB_OUT_OF_MEMORY;
+	}
+	alpha_graph->plain = expanded_plain;
+	for (int64_t i = IDR_ALIAS_BASE_TERMS_COUNT; i < IDR_ALIAS_TERMS_COUNT; i++) {
+		alpha_graph->plain[i] = NULL;
+	}
+	alpha_graph->n_plain = IDR_ALIAS_TERMS_COUNT;
+
+	GRB_TRY(GrB_Matrix_new(&open_union, GrB_BOOL, n, n));
+	GRB_TRY(GrB_Matrix_new(&close_union, GrB_BOOL, n, n));
+
+	for (int64_t i = 0; i < alpha_graph->n_par; i++) {
+		if (alpha_graph->open_par[i] != NULL) {
+			GRB_TRY(GrB_eWiseAdd(open_union, NULL, NULL, GrB_LOR, open_union,
+								 alpha_graph->open_par[i], NULL));
+		}
+		if (alpha_graph->close_par[i] != NULL) {
+			GRB_TRY(GrB_eWiseAdd(close_union, NULL, NULL, GrB_LOR, close_union,
+								 alpha_graph->close_par[i], NULL));
+		}
+	}
+
+	const struct {
+		IdrAliasTerm slot;
+		GrB_Matrix mask;
+	} directed_slots[] = {
+		{IDR_ALIAS_CALL, open_union},
+		{IDR_ALIAS_CALL_BAR, close_union},
+		{IDR_ALIAS_RET, close_union},
+		{IDR_ALIAS_RET_BAR, open_union},
+	};
+
+	for (size_t s = 0; s < 4; s++) {
+		IdrAliasTerm slot = directed_slots[s].slot;
+		GRB_TRY(GrB_Matrix_new(&alpha_graph->plain[slot], GrB_BOOL, n, n));
+		if (src_graph->plain[slot] != NULL) {
+			GRB_TRY(GrB_Matrix_eWiseMult_BinaryOp(
+				alpha_graph->plain[slot], NULL, NULL, GrB_LAND,
+				src_graph->plain[slot], directed_slots[s].mask, NULL));
+		}
+	}
+
+cleanup:
+	GrB_Matrix_free(&open_union);
+	GrB_Matrix_free(&close_union);
+	return info;
+}
+
+/**
+ * @brief Reconstructs `beta_graph` parentheses from surviving directed `call`/`ret`
+ * edges.
+ *
+ * Because custom `beta` grammars match interprocedural flow via aggregated directed
+ * `plain` terminals rather than indexed parentheses, the raw `beta` extraction
+ * leaves `open_par` and `close_par` empty.  This helper restores them for subsequent
+ * refinement iterations by intersecting `alpha_graph` parentheses with the union of
+ * surviving directed edges in `beta_graph`:
+ * - `beta_graph->open_par[i]  = alpha_graph->open_par[i]  ∧ (call ∪ ret_bar)`
+ * - `beta_graph->close_par[i] = alpha_graph->close_par[i] ∧ (ret  ∪ call_bar)`
+ *
+ * No-op if `beta_graph` does not include the full `IdrAliasTerm` layout or
+ * `alpha_n_plain != IDR_ALIAS_BASE_TERMS_COUNT`.
+ *
+ * @param[in,out] beta_graph     Graph produced by the `beta` phase whose `open_par`
+ *                               and `close_par` matrices will be updated in place.
+ * @param[in]     alpha_graph    Graph from the preceding `alpha` phase providing the
+ *                               candidate parenthesis matrices.
+ * @param[in]     alpha_n_plain  Number of `plain` terminals processed by the `alpha`
+ *                               grammar.
+ *
+ * @return `GrB_SUCCESS` on success, or a GraphBLAS error code on failure.
+ */
+static GrB_Info prune_beta_parens_from_directed(IdrGraph *beta_graph,
+												const IdrGraph *alpha_graph,
+												int64_t alpha_n_plain) {
+	if (beta_graph->n_plain < IDR_ALIAS_TERMS_COUNT ||
+		alpha_n_plain != IDR_ALIAS_BASE_TERMS_COUNT) {
+		return GrB_SUCCESS;
+	}
+
+	GrB_Info info = GrB_SUCCESS;
+	const GrB_Index n = beta_graph->n;
+	GrB_Matrix valid_open = NULL;
+	GrB_Matrix valid_close = NULL;
+	GrB_Vector ones = NULL;
+	GrB_Matrix identity = NULL;
+
+	GRB_TRY(GrB_Matrix_new(&valid_open, GrB_BOOL, n, n));
+	GRB_TRY(GrB_Matrix_new(&valid_close, GrB_BOOL, n, n));
+
+	// open_par[i] = call_i ∪ retbar_i  =>  plain[CALL] ∪ plain[RET_BAR]
+	GRB_TRY(GrB_eWiseAdd(valid_open, NULL, NULL, GrB_LOR,
+						 beta_graph->plain[IDR_ALIAS_CALL],
+						 beta_graph->plain[IDR_ALIAS_RET_BAR], NULL));
+
+	// close_par[i] = ret_i ∪ callbar_i  =>  plain[RET] ∪ plain[CALL_BAR]
+	GRB_TRY(GrB_eWiseAdd(valid_close, NULL, NULL, GrB_LOR,
+						 beta_graph->plain[IDR_ALIAS_RET],
+						 beta_graph->plain[IDR_ALIAS_CALL_BAR], NULL));
+
+	// Preserve self-loops (e.g., on globals) that survived alpha in any paren matrix
+	if (alpha_graph->n_par > 0) {
+		GRB_TRY(GrB_Vector_new(&ones, GrB_BOOL, n));
+		GRB_TRY(GrB_Vector_assign_BOOL(ones, NULL, NULL, true, GrB_ALL, n, NULL));
+		GRB_TRY(GrB_Matrix_diag(&identity, ones, 0));
+		GrB_Vector_free(&ones);
+
+		for (int64_t i = 0; i < alpha_graph->n_par; i++) {
+			if (alpha_graph->open_par[i] != NULL) {
+				GRB_TRY(GrB_Matrix_eWiseMult_BinaryOp(
+					valid_open, NULL, GrB_LOR, GrB_LAND, alpha_graph->open_par[i],
+					identity, NULL));
+			}
+			if (alpha_graph->close_par[i] != NULL) {
+				GRB_TRY(GrB_Matrix_eWiseMult_BinaryOp(
+					valid_close, NULL, GrB_LOR, GrB_LAND, alpha_graph->close_par[i],
+					identity, NULL));
+			}
+		}
+
+		GrB_Matrix_free(&identity);
+	}
+
+	for (int64_t i = 0; i < alpha_graph->n_par; i++) {
+		GRB_TRY(GrB_Matrix_eWiseMult_BinaryOp(beta_graph->open_par[i], NULL, NULL,
+											  GrB_LAND, alpha_graph->open_par[i],
+											  valid_open, NULL));
+		GRB_TRY(GrB_Matrix_eWiseMult_BinaryOp(beta_graph->close_par[i], NULL, NULL,
+											  GrB_LAND, alpha_graph->close_par[i],
+											  valid_close, NULL));
+	}
+
+cleanup:
+	GrB_Vector_free(&ones);
+	GrB_Matrix_free(&identity);
+	GrB_Matrix_free(&valid_open);
+	GrB_Matrix_free(&valid_close);
+	return info;
+}
+
+/**
  * @brief Core mutual-refinement algorithm for a single (non-decomposed) graph.
  *
  * Implements the iterative grammar-based refinement loop:
@@ -119,9 +300,13 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	// Alpha phase
 	int64_t graph_n_par = graph->n_par;
 	int64_t graph_n_bra = graph->n_bra;
+	int64_t alpha_plain_limit =
+		(use_alias && graph->n_plain > IDR_ALIAS_BASE_TERMS_COUNT)
+			? IDR_ALIAS_BASE_TERMS_COUNT
+			: graph->n_plain;
 
 	MRGrammar_t alpha_grammar = get_alpha_grammar(
-		grammar_type, graph->n_par, graph->n_bra, has_normal, graph->n_plain);
+		grammar_type, graph->n_par, graph->n_bra, has_normal, alpha_plain_limit);
 	if (!alpha_grammar.rules) {
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
@@ -139,11 +324,11 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	GRB_TRY(run_cfl_step(graph, alpha_grammar, GRAMMAR_TAG_ALPHA, target_path, cache,
 						 &alpha_reach, &alpha_edges, &target_found));
 	grammar_free(&alpha_grammar);
-	if (consume) {
-		idr_graph_free(graph);
-	}
 
 	if (target_path != NULL && !target_found) {
+		if (consume) {
+			idr_graph_free(graph);
+		}
 		RETURN_EMPTY;
 	}
 
@@ -151,6 +336,13 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 							has_normal, alpha_n_plain, n, filter_empty));
 	free((void *)alpha_edges);
 	alpha_edges = NULL;
+
+	if (custom_grammar != NULL) {
+		GRB_TRY(propagate_plain_to_alpha(&alpha_graph, graph, alpha_n_plain));
+	}
+	if (consume) {
+		idr_graph_free(graph);
+	}
 
 	// Beta phase
 	int64_t alpha_n_par = alpha_graph.n_par;
@@ -198,7 +390,6 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	if (beta_owned) {
 		grammar_free(&beta_grammar);
 	}
-	idr_graph_free(&alpha_graph);
 
 	if (target_path != NULL && !target_found) {
 		RETURN_EMPTY;
@@ -208,6 +399,12 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 							has_normal, beta_n_plain, n, filter_empty));
 	free((void *)beta_edges);
 	beta_edges = NULL;
+
+	if (custom_grammar != NULL) {
+		GRB_TRY(prune_beta_parens_from_directed(&beta_graph, &alpha_graph,
+												alpha_n_plain));
+	}
+	idr_graph_free(&alpha_graph);
 
 	// Optional: Project phase
 
