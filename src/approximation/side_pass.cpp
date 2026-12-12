@@ -59,11 +59,17 @@ u64 escd4_combine(int a, int b) {
 
 } // namespace
 
-States::States() {
-	const int p = 4; // a state is escd4 * 4 + the parity bits
+States::States(int n) : n(n) {
+	if (n == 1) {
+		letter[0][0] = letter[0][1] = letter[1][0] = letter[1][1] = 1;
+		comb[0] = wrap[1][0] = 1;
+		return;
+	}
+	const int p = n / 16; // a state is escd4 * p + the parity bits
 	for (int l = 0; l < 2; l++) {
-		letter[0][l] = bit((E * 4 + U) * p + (1 << l));
-		letter[1][l] = bit((U * 4 + E) * p + (1 << l));
+		const int par = p == 4 ? 1 << l : 0;
+		letter[0][l] = bit((E * 4 + U) * p + par);
+		letter[1][l] = bit((U * 4 + E) * p + par);
 	}
 	for (int a = 0; a < n; a++) {
 		for (int b = 0; b < n; b++) {

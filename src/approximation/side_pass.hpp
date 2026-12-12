@@ -15,11 +15,11 @@
 namespace idr {
 
 // A tree automaton over the derivations, a set of states as the bits of a u64;
-// state 0 is the only final one. A state is escd4, the loose free letters
-// (closes, opens), x the parities of the labels j mod 2.
+// state 0 is the only final one. n = 1: plain Dyck; 16: escd4, the loose free
+// letters (closes, opens); 64: escd4 x the parities of the labels j mod 2.
 struct States {
-	States();
-	int n = 64;
+	explicit States(int n);
+	int n;
 	u64 letter[2][2]{};	 // a free [open, close] letter, by label mod 2
 	u64 comb[64 * 64]{}; // T S, by the states of T and S
 	u64 wrap[2][64]{};	 // [_j S ]_j, (_i S )_i by the state of S
@@ -40,8 +40,8 @@ class SidePass {
 		int lane;
 	};
 
-	SidePass(const EdgeIndex &ix, bool alpha)
-		: ix_(ix), k_(side_kinds(alpha)), sout_(ix.n()), tin_(ix.n()),
+	SidePass(const EdgeIndex &ix, bool alpha, int states = 64)
+		: ix_(ix), k_(side_kinds(alpha)), st_(states), sout_(ix.n()), tin_(ix.n()),
 		  tout_(ix.n()) {}
 
 	[[nodiscard]] std::int32_t find(Sym s, GrB_Index x, GrB_Index y) const {
