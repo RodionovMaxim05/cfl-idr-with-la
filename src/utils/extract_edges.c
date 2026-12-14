@@ -24,34 +24,6 @@
 #define BINARY_SEARCH_THRESHOLD 8
 
 /**
- * @brief Lightweight zero-copy HyperCSR view of a nonterminal path matrix.
- *
- * Wraps unpacked GraphBLAS HyperCSR array pointers for hyper-sparse element lookup
- * with optional bucket indexing, and tracks visited matrix entries using a bitset to
- * prevent redundant traversals during DFS.
- */
-typedef struct {
-	GrB_Matrix mat;	   // Handle to the underlying GraphBLAS matrix
-	GrB_Index *Ap;	   // HyperCSR column start pointers array
-	GrB_Index *Ah;	   // HyperCSR active row indices array
-	GrB_Index *Aj;	   // HyperCSR column indices array
-	AllPathsElem *Ax;  // Array of path reconstruction elements
-	GrB_Index Ap_size; // Allocated size of column pointers array
-	GrB_Index Ah_size; // Allocated size of active row indices array
-	GrB_Index Aj_size; // Allocated size of column indices array
-	GrB_Index Ax_size; // Allocated size of element values array
-	GrB_Index nvec;	   // Number of non-empty rows in the hyper-sparse matrix
-	GrB_Index nnz;	   // Total number of non-zero entries in the matrix
-	bool iso;		   // True if all non-zero entries share a single iso-value
-	bool open;		   // True if the view currently holds unpacked pointers
-	uint64_t *visited; // Bitset tracking visited non-zero entries (1 bit per entry)
-	uint32_t
-		*bstart;	// Array of bucket start indices in Ah for accelerated row lookup
-	uint32_t shift; // Bitwise shift amount for bucket index calculation
-	GrB_Index nbuckets; // Total number of allocated lookup buckets
-} PathsView;
-
-/**
  * @brief Dense bitset matrix storing row presence per nonterminal symbol.
  *
  * Allows O(1) determination of whether nonterminal B has non-empty entries in row i
@@ -88,7 +60,7 @@ static inline bool test_and_set(uint64_t *b, GrB_Index p) {
  *
  * @return `GrB_SUCCESS` on success, or GraphBLAS error code on packing failure.
  */
-static GrB_Info paths_view_close(PathsView *v) {
+GrB_Info paths_view_close(PathsView *v) {
 	if (!v || !v->open) {
 		return GrB_SUCCESS;
 	}
@@ -159,7 +131,7 @@ static GrB_Info paths_view_build_buckets(PathsView *v, GrB_Index n) {
  *
  * @return `GrB_SUCCESS` on success, or an error code on failure.
  */
-static GrB_Info paths_view_open(PathsView *v, GrB_Matrix mat, GrB_Index n) {
+GrB_Info paths_view_open(PathsView *v, GrB_Matrix mat, GrB_Index n) {
 	GrB_Info info = GrB_SUCCESS;
 	memset(v, 0, sizeof(*v));
 	v->mat = mat;
@@ -219,30 +191,11 @@ static inline GrB_Info get_or_open_paths_view(PathsView **out_view,
 }
 
 /**
- * @brief Binary rule A -> B C without the left-hand side symbol A (stored grouped by
- * A).
- */
-typedef struct {
-	int32_t B; // First symbol on the right-hand side
-	int32_t C; // Second symbol on the right-hand side
-} BinRule;
-
-/**
- * @brief CSR-like index of binary rules grouped by the left-hand nonterminal A.
- *
- * Rules of nonterminal A are located at `rules[offset[A] .. offset[A + 1])`.
- */
-typedef struct {
-	BinRule *rules; // Binary rules sorted by left-hand nonterminal
-	size_t *offset; // nonterms_count + 1 offsets into `rules`
-} BinaryIndex;
-
-/**
  * @brief Frees resources allocated for a binary rules index.
  *
  * @param[in,out] bi Pointer to the `BinaryIndex` to free.
  */
-static void free_binary_index(BinaryIndex *bi) {
+void free_binary_index(BinaryIndex *bi) {
 	if (!bi) {
 		return;
 	}
@@ -344,8 +297,8 @@ static void free_row_presence(RowPresence *rp) {
  *
  * @return `true` if row exists, `false` otherwise.
  */
-static inline bool paths_view_find_row_range(const PathsView *v, GrB_Index row_idx,
-											 GrB_Index *out_l, GrB_Index *out_h) {
+bool paths_view_find_row_range(const PathsView *v, GrB_Index row_idx,
+							   GrB_Index *out_l, GrB_Index *out_h) {
 	if (!v->open || v->nvec == 0) {
 		return false;
 	}
@@ -446,8 +399,8 @@ static inline bool paths_view_find_col_in_range(const PathsView *v, GrB_Index l,
  *
  * @return `true` if element exists, `false` otherwise.
  */
-static inline bool paths_view_find_elem(const PathsView *v, GrB_Index row_idx,
-										GrB_Index col_idx, GrB_Index *out_idx) {
+bool paths_view_find_elem(const PathsView *v, GrB_Index row_idx, GrB_Index col_idx,
+						  GrB_Index *out_idx) {
 	GrB_Index l, h;
 	if (!paths_view_find_row_range(v, row_idx, &l, &h)) {
 		return false;
@@ -501,22 +454,6 @@ static StackElem stack_pop(Stack *s) { return s->elems[--s->top]; }
 static bool stack_empty(Stack *s) { return s->top == 0; }
 
 /**
- * @brief Represents a terminal production rule (A -> a).
- */
-typedef struct {
-	int32_t term; // Target terminal index (prod_A of the rule)
-} TermRule;
-
-/**
- * @brief Lookup entry containing all terminal production rules for a specific
- * nonterminal.
- */
-typedef struct {
-	TermRule *term_rules; // Array of terminal production rules
-	int32_t term_count;	  // Number of terminal rules for this nonterminal
-} NontermRules;
-
-/**
  * @brief Fills the interleaved mapping table for grammar terminals to standard
  * terminal order.
  *
@@ -561,7 +498,7 @@ static void fill_interleaved_map(int32_t *map, int64_t n, int64_t k,
  * @return Pointer to array of `NontermRules`, or `NULL` on memory allocation
  * failure.
  */
-static NontermRules *build_grammar_index(const MRGrammar_t *g) {
+NontermRules *build_grammar_index(const MRGrammar_t *g) {
 	NontermRules *idx = calloc((size_t)g->nonterms_count, sizeof(NontermRules));
 	if (!idx) {
 		return NULL;
@@ -633,7 +570,7 @@ oom:
  * @param[in,out] idx            Array of `NontermRules` to free.
  * @param[in]     nonterms_count Number of nonterminal symbols.
  */
-static void free_grammar_index(NontermRules *idx, int64_t nonterms_count) {
+void free_grammar_index(NontermRules *idx, int64_t nonterms_count) {
 	if (!idx) {
 		return;
 	}
@@ -861,8 +798,8 @@ static int compare_bin_rules_by_B(const void *a, const void *b) {
  *
  * @return `GrB_SUCCESS` on success, or an error code on failure.
  */
-static GrB_Info build_binary_index(BinaryIndex *bi, const MRGrammar_t *g,
-								   GrB_Matrix *paths) {
+GrB_Info build_binary_index(BinaryIndex *bi, const MRGrammar_t *g,
+							GrB_Matrix *paths) {
 	size_t nonterms = (size_t)g->nonterms_count;
 	memset(bi, 0, sizeof(*bi));
 
