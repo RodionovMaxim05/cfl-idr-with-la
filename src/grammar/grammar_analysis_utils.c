@@ -45,6 +45,8 @@ MRGrammar_t get_alpha_grammar(IdrGrammarType grammar_type, int64_t n_par,
 		case IDR_SE:
 		case IDR_ALL:
 			return dyck_alpha_grammar_k_parity_se(n_par, n_bra, has_normal, 2);
+		case IDR_ESCD4:
+			return escd4_grammar(n_par, n_bra, has_normal, /*alpha=*/true);
 		case IDR_ALIAS:
 			return partially_balanced_dyck_alpha_grammar(n_par, n_bra, has_normal,
 														 n_plain);
@@ -77,6 +79,8 @@ MRGrammar_t get_beta_grammar(IdrGrammarType grammar_type, int64_t n_par,
 		case IDR_SE:
 		case IDR_ALL:
 			return dyck_beta_grammar_k_parity_se(n_par, n_bra, has_normal, 2);
+		case IDR_ESCD4:
+			return escd4_grammar(n_par, n_bra, has_normal, /*alpha=*/false);
 		case IDR_ALIAS:
 		case IDR_ALIAS_PARITY:
 		case IDR_ALIAS_PARITY2:

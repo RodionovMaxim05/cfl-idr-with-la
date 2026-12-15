@@ -51,6 +51,7 @@ static inline bool idr_grammar_has_project(IdrGrammarType grammar_type) {
 	switch (grammar_type) {
 		case IDR_PROJECT:
 		case IDR_ALL:
+		case IDR_ESCD4:
 		case IDR_ALIAS_PROJECT:
 		case IDR_ALIAS_ALL:
 			return true;
