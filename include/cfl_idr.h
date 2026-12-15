@@ -87,6 +87,7 @@ typedef enum {
 					  ///< Dyck grammar
 	IDR_EXCLUDE,	  ///< PARErase: Exclusion grammar - Erasing labels
 	IDR_ALL,		  ///< COM: Comprehensive grammar
+	IDR_ESCD4,		  ///< COM with escd4 instead of PAR2E on each side
 	IDR_ALIAS,		  ///< Alias grammar (partially balanced alpha + symmetric beta)
 	IDR_ALIAS_PARITY, ///< Alias grammar with bracket parity tracking (k = 1)
 	IDR_ALIAS_PARITY2 ///< Alias grammar with bracket parity tracking (k = 2)

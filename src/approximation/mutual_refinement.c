@@ -410,7 +410,9 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 	// Optional: Project phase
 
-	if (grammar_type == IDR_PROJECT || grammar_type == IDR_ALL) {
+	const bool project = grammar_type == IDR_PROJECT || grammar_type == IDR_ALL ||
+						 grammar_type == IDR_ESCD4;
+	if (project) {
 		int64_t beta_n_par = beta_graph.n_par;
 		int64_t beta_n_bra = beta_graph.n_bra;
 
@@ -452,9 +454,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 	// Optional: Exclude phase
 
-	const IdrGraph *final_graph =
-		(grammar_type == IDR_PROJECT || grammar_type == IDR_ALL) ? &project_graph
-																 : &beta_graph;
+	const IdrGraph *final_graph = project ? &project_graph : &beta_graph;
 
 	if (grammar_type == IDR_EXCLUDE || grammar_type == IDR_ALL) {
 		const IdrGraph *cur_graph = final_graph;

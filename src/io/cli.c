@@ -17,6 +17,7 @@ void print_usage(const char *prog) {
 			"  project      Projection grammar\n"
 			"  exclude      Exclusion grammar\n"
 			"  all          Comprehensive grammar\n"
+			"  escd4        Comprehensive with escd4 tree automata\n"
 			"  parityD      On-demand parity grammar\n"
 			"  on-demand    On-demand combined method\n"
 			"\n"
@@ -51,6 +52,9 @@ static IdrGrammarType grammar_name_to_type(const char *grammar) {
 	}
 	if (strcmp(grammar, "all") == 0) {
 		return IDR_ALL;
+	}
+	if (strcmp(grammar, "escd4") == 0) {
+		return IDR_ESCD4;
 	}
 	if (strcmp(grammar, "parityD") == 0) {
 		return IDR_PARITY;
