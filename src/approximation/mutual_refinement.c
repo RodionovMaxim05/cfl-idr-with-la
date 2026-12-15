@@ -10,6 +10,7 @@
 #include "idr_graph.h"
 #include "internal/grb_utils.h"
 #include "mutual_refinement_step.h"
+#include "parity_hull.h"
 #include "valueflow_approx.h"
 
 /**
@@ -250,9 +251,9 @@ static GrB_Info chain_par2e(IdrGraph *g, bool alpha, GrB_Matrix reach,
 		info = GrB_OUT_OF_MEMORY;
 		goto cleanup;
 	}
-	GRB_TRY(run_cfl_step(g, gr,
-						 alpha ? GRAMMAR_TAG_CHAIN_ALPHA : GRAMMAR_TAG_CHAIN_BETA,
-						 target_path, cache, &chain_reach, &edges, target_found));
+	GRB_TRY(
+		run_cfl_step(g, gr, alpha ? GRAMMAR_TAG_CHAIN_ALPHA : GRAMMAR_TAG_CHAIN_BETA,
+					 target_path, cache, NULL, &chain_reach, &edges, target_found));
 	if (target_path != NULL && !*target_found) {
 		goto cleanup;
 	}
@@ -311,6 +312,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	bool target_found = false;
 	const GrB_Index n = graph->n;
 
+	GrB_Matrix hull = NULL;
 	GrB_Matrix alpha_reach = NULL;
 	GrB_Matrix *alpha_edges = NULL;
 	IdrGraph alpha_graph = {0};
@@ -362,8 +364,14 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		goto cleanup;
 	}
 
+	// IDR_ESCD4: only the pairs the parity hull keeps root the side's edges
+	const bool use_hull = grammar_type == IDR_ESCD4 && target_path == NULL;
+	if (use_hull) {
+		GRB_TRY(parity_hull(&hull, graph, true));
+	}
 	GRB_TRY(run_cfl_step(graph, alpha_grammar, GRAMMAR_TAG_ALPHA, target_path, cache,
-						 &alpha_reach, &alpha_edges, &target_found));
+						 hull, &alpha_reach, &alpha_edges, &target_found));
+	GrB_Matrix_free(&hull);
 	grammar_free(&alpha_grammar);
 
 	if (target_path != NULL && !target_found) {
@@ -433,8 +441,12 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		goto cleanup;
 	}
 
+	if (use_hull) {
+		GRB_TRY(parity_hull(&hull, &alpha_graph, false));
+	}
 	GRB_TRY(run_cfl_step(&alpha_graph, beta_grammar, GRAMMAR_TAG_BETA, target_path,
-						 cache, &beta_reach, &beta_edges, &target_found));
+						 cache, hull, &beta_reach, &beta_edges, &target_found));
+	GrB_Matrix_free(&hull);
 	if (beta_owned) {
 		grammar_free(&beta_grammar);
 	}
@@ -488,8 +500,8 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 		}
 
 		GRB_TRY(run_cfl_step(&beta_graph, project_grammar, GRAMMAR_TAG_PROJECT,
-							 target_path, cache, &project_reach, &project_edges,
-							 &target_found));
+							 target_path, cache, NULL, &project_reach,
+							 &project_edges, &target_found));
 		grammar_free(&project_grammar);
 		idr_graph_free(&beta_graph);
 
@@ -538,8 +550,8 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 			GRB_TRY(run_cfl_step(cur_graph, exclude_grammar,
 								 GRAMMAR_TAG_EXCLUDE_BASE + (uint32_t)ex_bra,
-								 target_path, cache, &cur_reach, &exclude_edges,
-								 &target_found));
+								 target_path, cache, NULL, &cur_reach,
+								 &exclude_edges, &target_found));
 			grammar_free(&exclude_grammar);
 			GrB_Matrix_free(&cur_reach);
 
@@ -594,6 +606,7 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	}
 
 cleanup:
+	GrB_Matrix_free(&hull);
 	idr_graph_free(&filtered_graph);
 	if (exclude_edges) {
 		for (int64_t i = 0; i < exclude_terms_count; i++) {

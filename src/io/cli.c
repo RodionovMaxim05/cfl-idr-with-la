@@ -17,7 +17,7 @@ void print_usage(const char *prog) {
 			"  project      Projection grammar\n"
 			"  exclude      Exclusion grammar\n"
 			"  all          Comprehensive grammar\n"
-			"  escd4        Comprehensive with escd4 chained before PAR2E\n"
+			"  escd4        Comprehensive with escd4 + parity hull, then PAR2E\n"
 			"  parityD      On-demand parity grammar\n"
 			"  on-demand    On-demand combined method\n"
 			"\n"
