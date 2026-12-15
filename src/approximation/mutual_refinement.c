@@ -11,6 +11,72 @@
 #include "mutual_refinement_step.h"
 #include "valueflow_approx.h"
 
+#define RETURN_EMPTY                                                                \
+	do {                                                                            \
+		GRB_TRY(GrB_Matrix_new(result, GrB_BOOL, n, n));                            \
+		goto cleanup;                                                               \
+	} while (0)
+
+/**
+ * @brief Checks whether the selected grammar type requires the plain terminals.
+ *
+ * @param[in] grammar_type  Grammar variant selector.
+ *
+ * @return `true` if the grammar uses plain terminals, `false` otherwise.
+ */
+static inline bool idr_grammar_uses_plain_terms(IdrGrammarType grammar_type) {
+	switch (grammar_type) {
+		case IDR_ALIAS:
+		case IDR_ALIAS_PARITY:
+		case IDR_ALIAS_PARITY2:
+		case IDR_ALIAS_SE:
+		case IDR_ALIAS_EXCLUDE:
+		case IDR_ALIAS_PROJECT:
+		case IDR_ALIAS_ALL:
+			return true;
+		default:
+			return false;
+	}
+}
+
+/**
+ * @brief Checks whether the selected grammar type includes the Project phase.
+ *
+ * @param[in] grammar_type  Grammar variant selector.
+ *
+ * @return `true` if the grammar executes the Project phase, `false` otherwise.
+ */
+static inline bool idr_grammar_has_project(IdrGrammarType grammar_type) {
+	switch (grammar_type) {
+		case IDR_PROJECT:
+		case IDR_ALL:
+		case IDR_ALIAS_PROJECT:
+		case IDR_ALIAS_ALL:
+			return true;
+		default:
+			return false;
+	}
+}
+
+/**
+ * @brief Checks whether the selected grammar type includes the Exclude phase.
+ *
+ * @param[in] grammar_type  Grammar variant selector.
+ *
+ * @return `true` if the grammar executes the Exclude phase, `false` otherwise.
+ */
+static inline bool idr_grammar_has_exclude(IdrGrammarType grammar_type) {
+	switch (grammar_type) {
+		case IDR_EXCLUDE:
+		case IDR_ALL:
+		case IDR_ALIAS_EXCLUDE:
+		case IDR_ALIAS_ALL:
+			return true;
+		default:
+			return false;
+	}
+}
+
 /**
  * @brief Computes the element-wise logical intersection of three boolean matrices.
  *
@@ -44,12 +110,6 @@ static GrB_Info matrix_intersect3(GrB_Matrix *result, GrB_Matrix A, GrB_Matrix B
 
 	return info;
 }
-
-#define RETURN_EMPTY                                                                \
-	do {                                                                            \
-		GRB_TRY(GrB_Matrix_new(result, GrB_BOOL, n, n));                            \
-		goto cleanup;                                                               \
-	} while (0)
 
 /**
  * @brief Propagates directed `call`/`ret` `plain` matrices hidden from the `alpha`
@@ -408,12 +468,17 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 	// Optional: Project phase
 
-	if (grammar_type == IDR_PROJECT || grammar_type == IDR_ALL) {
+	if (idr_grammar_has_project(grammar_type)) {
 		int64_t beta_n_par = beta_graph.n_par;
 		int64_t beta_n_bra = beta_graph.n_bra;
+		int64_t project_plain_limit =
+			(use_alias && beta_graph.n_plain > IDR_ALIAS_BASE_TERMS_COUNT)
+				? IDR_ALIAS_BASE_TERMS_COUNT
+				: beta_graph.n_plain;
 
 		MRGrammar_t project_grammar =
-			get_project_grammar(beta_graph.n_par, beta_graph.n_bra, has_normal);
+			get_project_grammar(grammar_type, beta_graph.n_par, beta_graph.n_bra,
+								has_normal, project_plain_limit);
 		if (!project_grammar.rules) {
 			info = GrB_OUT_OF_MEMORY;
 			goto cleanup;
@@ -434,7 +499,6 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 							 target_path, cache, &project_reach, &project_edges,
 							 &target_found));
 		grammar_free(&project_grammar);
-		idr_graph_free(&beta_graph);
 
 		if (target_path != NULL && !target_found) {
 			RETURN_EMPTY;
@@ -446,23 +510,33 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 
 		free((void *)project_edges);
 		project_edges = NULL;
+
+		if (custom_grammar != NULL) {
+			GRB_TRY(propagate_plain_to_alpha(&project_graph, &beta_graph,
+											 project_n_plain));
+		}
+		idr_graph_free(&beta_graph);
 	}
 
 	// Optional: Exclude phase
 
 	const IdrGraph *final_graph =
-		(grammar_type == IDR_PROJECT || grammar_type == IDR_ALL) ? &project_graph
-																 : &beta_graph;
+		(idr_grammar_has_project(grammar_type)) ? &project_graph : &beta_graph;
 
-	if (grammar_type == IDR_EXCLUDE || grammar_type == IDR_ALL) {
+	if (idr_grammar_has_exclude(grammar_type)) {
 		const IdrGraph *cur_graph = final_graph;
 
 		for (int64_t ex_bra = 0; ex_bra < cur_graph->n_bra; ex_bra++) {
 			int64_t cur_n_par = cur_graph->n_par;
 			int64_t cur_n_bra = cur_graph->n_bra;
+			int64_t cur_plain_limit =
+				(use_alias && cur_graph->n_plain > IDR_ALIAS_BASE_TERMS_COUNT)
+					? IDR_ALIAS_BASE_TERMS_COUNT
+					: cur_graph->n_plain;
 
 			MRGrammar_t exclude_grammar =
-				get_exclude_grammar(cur_n_par, cur_n_bra, has_normal, ex_bra);
+				get_exclude_grammar(grammar_type, cur_n_par, cur_n_bra, has_normal,
+									cur_plain_limit, ex_bra);
 			if (!exclude_grammar.rules) {
 				info = GrB_OUT_OF_MEMORY;
 				goto cleanup;
@@ -492,13 +566,25 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 				RETURN_EMPTY;
 			}
 
-			idr_graph_free(&exclude_graph);
-			GRB_TRY(build_idr_graph(&exclude_graph, exclude_edges, cur_n_par,
+			IdrGraph next_exclude_graph = {0};
+			GRB_TRY(build_idr_graph(&next_exclude_graph, exclude_edges, cur_n_par,
 									cur_n_bra, has_normal, exclude_n_plain, n,
 									filter_empty));
 
 			free((void *)exclude_edges);
 			exclude_edges = NULL;
+
+			if (custom_grammar != NULL) {
+				info = propagate_plain_to_alpha(&next_exclude_graph, cur_graph,
+												exclude_n_plain);
+				if (info != GrB_SUCCESS) {
+					idr_graph_free(&next_exclude_graph);
+					goto cleanup;
+				}
+			}
+
+			idr_graph_free(&exclude_graph);
+			exclude_graph = next_exclude_graph;
 			cur_graph = &exclude_graph;
 		}
 		final_graph = cur_graph;

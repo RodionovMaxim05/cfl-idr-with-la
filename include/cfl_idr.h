@@ -78,18 +78,22 @@ typedef struct {
  * trade-off between precision and computational cost.
  */
 typedef enum {
-	IDR_UNKNOWN = -1, ///< Uninitialized / error sentinel
-	IDR_DEFAULT = 0,  ///< Default mutual refinement grammar
-	IDR_PARITY,		  ///< PAR: Parity grammar with k=1 - Parity condition
-	IDR_PARITY2,	  ///< PAR2: Parity grammar with k=2 - Extended parity condition
-	IDR_SE,			  ///< PAR2E: Structured equality grammar - Valid endpoints
-	IDR_PROJECT,	  ///< PARUnl: Projection grammar - Projection to an unlabeled
-					  ///< Dyck grammar
-	IDR_EXCLUDE,	  ///< PARErase: Exclusion grammar - Erasing labels
-	IDR_ALL,		  ///< COM: Comprehensive grammar
-	IDR_ALIAS,		  ///< Alias grammar (partially balanced alpha + symmetric beta)
-	IDR_ALIAS_PARITY, ///< Alias grammar with bracket parity tracking (k = 1)
-	IDR_ALIAS_PARITY2 ///< Alias grammar with bracket parity tracking (k = 2)
+	IDR_UNKNOWN = -1,  ///< Uninitialized / error sentinel
+	IDR_DEFAULT = 0,   ///< Default mutual refinement grammar
+	IDR_PARITY,		   ///< PAR: Parity grammar with k=1 - Parity condition
+	IDR_PARITY2,	   ///< PAR2: Parity grammar with k=2 - Extended parity condition
+	IDR_SE,			   ///< PAR2E: Structured equality grammar - Valid endpoints
+	IDR_PROJECT,	   ///< PARUnl: Projection grammar - Projection to an unlabeled
+					   ///< Dyck grammar
+	IDR_EXCLUDE,	   ///< PARErase: Exclusion grammar - Erasing labels
+	IDR_ALL,		   ///< COM: Comprehensive grammar
+	IDR_ALIAS,		   ///< Alias grammar (partially balanced alpha + symmetric beta)
+	IDR_ALIAS_PARITY,  ///< Alias grammar with bracket parity tracking (k = 1)
+	IDR_ALIAS_PARITY2, ///< Alias grammar with bracket parity tracking (k = 2)
+	IDR_ALIAS_SE,	   ///< Alias grammar with bracket valid endpoints
+	IDR_ALIAS_EXCLUDE, ///< Alias grammar with bracket label exclusion
+	IDR_ALIAS_PROJECT, ///< Alias grammar with unlabeled Dyck projection
+	IDR_ALIAS_ALL	   ///< Comprehensive alias grammar
 } IdrGrammarType;
 
 /**

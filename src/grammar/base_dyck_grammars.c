@@ -238,3 +238,175 @@ MRGrammar_t dyck_project_grammar(int64_t n_par, int64_t n_bra, bool has_normal) 
 
 	return gr;
 }
+
+/**
+ * Start: S
+ *
+ * Unlabeled balanced Dyck core B (full `project` analog over `(`, `)`, `[`, `]`):
+ * B -> eps | N B | P_i B | AnyOpen E
+ * E -> B G
+ * G -> AnyClose B
+ *
+ * Ascent along stack U (unmatched round returns `)_i` above B):
+ * U -> eps | N B | P_i B | AnyOpen E | U H
+ * H -> ParClose B
+ *
+ * Complete reachable path S (an ascent U, followed by round calls `(_i` + B):
+ * S -> eps | N B | P_i B | AnyOpen E | U H | S K
+ * K -> ParOpen B
+ *
+ * Terminals:
+ * AnyOpen  -> `(_i` | `[_i`
+ * AnyClose -> `)_i` | `]_i`
+ * ParOpen  -> `(_i`
+ * ParClose -> `)_i`
+ * N        -> `normal`
+ * P_i      -> `plain_i`
+ */
+MRGrammar_t partially_balanced_dyck_project_grammar(int64_t n_par, int64_t n_bra,
+													bool has_normal,
+													int64_t n_plain) {
+	// Nonterminals: S, U, B, E, G, H, K, AnyOpen, AnyClose, ParOpen, ParClose, [N],
+	// [P_i]
+	int64_t nonterms_count = 11 + (has_normal ? 1 : 0) + n_plain;
+	int64_t terms_count = 2 * n_par + 2 * n_bra + (has_normal ? 1 : 0) + n_plain;
+
+	// Rules:
+	// B -> eps, U -> eps, S -> eps:                    3
+	// B, U, S -> N B; N -> `normal`:                   4 (if has_normal)
+	// B, U, S -> P_i B; P_i -> `plain_i`:              4 (if n_plain > 0)
+	// B, U, S -> AnyOpen E; E -> B G; G -> AnyClose B: 5
+	// U, S -> U H; H -> ParClose B; S -> S K; K -> ParOpen B: 5
+	// AnyOpen/AnyClose/ParOpen/ParClose -> par terms:  4 (if n_par > 0)
+	// AnyOpen/AnyClose -> bra terms:                   2 (if n_bra > 0)
+	int64_t rules_count = 13 + (has_normal ? 4 : 0) + (n_plain > 0 ? 4 : 0) +
+						  (n_par > 0 ? 4 : 0) + (n_bra > 0 ? 2 : 0);
+
+	MRGrammarConfig config = {.kind = MR_GRAMMAR_ALPHA, .exclude_index = -1};
+	MRGrammar_t gr =
+		make_grammar(rules_count, terms_count, nonterms_count, config, /*k=*/1);
+	if (!gr.rules) {
+		return gr;
+	}
+
+	LAGraph_rule_EWCNF *rules = gr.rules;
+	int64_t r = 0;
+
+	// --- Nonterminal IDs ---
+
+	int32_t NT_U = 1;
+	int32_t NT_B = 2;
+	int32_t NT_E = 3;
+	int32_t NT_G = 4;
+	int32_t NT_H = 5;
+	int32_t NT_K = 6;
+	int32_t NT_ANY_OPEN = 7;
+	int32_t NT_ANY_CLOSE = 8;
+	int32_t NT_PAR_OPEN = 9;
+	int32_t NT_PAR_CLOSE = 10;
+	int32_t offset = 11;
+
+	int32_t NT_N = has_normal ? offset++ : -1;
+	int32_t P_0 = (n_plain > 0) ? offset : -1;
+	offset += (int32_t)n_plain;
+
+	// --- Terminal IDs ---
+
+	int32_t t_idx = 0;
+	int32_t t_par_open_0 = t_idx;
+	t_idx += (int32_t)n_par;
+	int32_t t_par_close_0 = t_idx;
+	t_idx += (int32_t)n_par;
+	int32_t t_bra_open_0 = t_idx;
+	t_idx += (int32_t)n_bra;
+	int32_t t_bra_close_0 = t_idx;
+	t_idx += (int32_t)n_bra;
+
+	int32_t t_normal_idx = has_normal ? t_idx++ : -1;
+	int32_t t_plain_0 = (n_plain > 0) ? t_idx : -1;
+
+	// --- Rules ---
+
+	// Epsilon rules
+	rules[r++] = (LAGraph_rule_EWCNF){NT_B, -1, -1, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_U, -1, -1, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_START, -1, -1, 0, 0, NULL};
+
+	if (has_normal) {
+		// B -> N B, U -> N B, S -> N B
+		rules[r++] = (LAGraph_rule_EWCNF){NT_B, NT_N, NT_B, 0, 0, NULL};
+		rules[r++] = (LAGraph_rule_EWCNF){NT_U, NT_N, NT_B, 0, 0, NULL};
+		rules[r++] = (LAGraph_rule_EWCNF){NT_START, NT_N, NT_B, 0, 0, NULL};
+		// N -> `normal`
+		rules[r++] = (LAGraph_rule_EWCNF){NT_N, TERM(t_normal_idx), -1, 0, 0, NULL};
+	}
+
+	if (n_plain > 0) {
+		uint32_t count = (uint32_t)n_plain;
+		// B -> P_i B, U -> P_i B, S -> P_i B
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_B, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_U, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		rules[r++] = (LAGraph_rule_EWCNF){
+			NT_START, P_0, NT_B, count, LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		// P_i -> `plain_i`
+		rules[r++] = (LAGraph_rule_EWCNF){P_0,
+										  TERM(t_plain_0),
+										  -1,
+										  count,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
+	}
+
+	// Balanced unlabeled Dyck core (full `project` in the middle)
+	rules[r++] = (LAGraph_rule_EWCNF){NT_B, NT_ANY_OPEN, NT_E, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_U, NT_ANY_OPEN, NT_E, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_START, NT_ANY_OPEN, NT_E, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_E, NT_B, NT_G, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_G, NT_ANY_CLOSE, NT_B, 0, 0, NULL};
+
+	// Unmatched round parentheses in ascent (U) and descent (S)
+	rules[r++] = (LAGraph_rule_EWCNF){NT_U, NT_U, NT_H, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_START, NT_U, NT_H, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_H, NT_PAR_CLOSE, NT_B, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_START, NT_START, NT_K, 0, 0, NULL};
+	rules[r++] = (LAGraph_rule_EWCNF){NT_K, NT_PAR_OPEN, NT_B, 0, 0, NULL};
+
+	// Terminal rules for parentheses
+	if (n_par > 0) {
+		uint32_t count = (uint32_t)n_par;
+		// AnyOpen -> `(_i`
+		rules[r++] =
+			(LAGraph_rule_EWCNF){NT_ANY_OPEN, TERM(t_par_open_0),		  -1,
+								 count,		  LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		// AnyClose -> `)_i`
+		rules[r++] =
+			(LAGraph_rule_EWCNF){NT_ANY_CLOSE, TERM(t_par_close_0),		   -1,
+								 count,		   LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		// ParOpen -> `(_i`
+		rules[r++] =
+			(LAGraph_rule_EWCNF){NT_PAR_OPEN, TERM(t_par_open_0),		  -1,
+								 count,		  LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		// ParClose -> `)_i`
+		rules[r++] =
+			(LAGraph_rule_EWCNF){NT_PAR_CLOSE, TERM(t_par_close_0),		   -1,
+								 count,		   LAGraph_EWNCF_INDEX_PROD_A, NULL};
+	}
+
+	// Terminal rules for brackets
+	if (n_bra > 0) {
+		uint32_t count = (uint32_t)n_bra;
+		// AnyOpen -> `[_i`
+		rules[r++] =
+			(LAGraph_rule_EWCNF){NT_ANY_OPEN, TERM(t_bra_open_0),		  -1,
+								 count,		  LAGraph_EWNCF_INDEX_PROD_A, NULL};
+		// AnyClose -> `]_i`
+		rules[r++] =
+			(LAGraph_rule_EWCNF){NT_ANY_CLOSE, TERM(t_bra_close_0),		   -1,
+								 count,		   LAGraph_EWNCF_INDEX_PROD_A, NULL};
+	}
+
+	return gr;
+}

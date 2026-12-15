@@ -44,18 +44,6 @@ typedef struct {
 } MRGrammar_t;
 
 /**
- * @brief Checks whether the selected grammar type requires the plain terminals.
- *
- * @param[in] grammar_type  Grammar variant selector.
- *
- * @return `true` if the grammar uses plain terminals, `false` otherwise.
- */
-static inline bool idr_grammar_uses_plain_terms(IdrGrammarType grammar_type) {
-	return grammar_type == IDR_ALIAS || grammar_type == IDR_ALIAS_PARITY ||
-		   grammar_type == IDR_ALIAS_PARITY2;
-}
-
-/**
  * @brief Creates an basic grammar for Dyck language analysis.
  *
  * Basic Dyck grammar is used to analyze Dyck languages.
@@ -70,36 +58,50 @@ static inline bool idr_grammar_uses_plain_terms(IdrGrammarType grammar_type) {
 MRGrammar_t get_dyck_grammar(int64_t n_par, int64_t n_bra, bool has_normal);
 
 /**
- * @brief Creates an project grammar for Dyck language analysis.
+ * @brief Creates a project grammar for Dyck language analysis.
  *
- * Project grammar is used to analyze Dyck languages while projecting
- * specific bracket identifiers.
+ * Project grammars are used to analyze Dyck languages while projecting
+ * specific parenthesis and bracket identifiers. Dispatches between the
+ * partially balanced projection grammar (for `IDR_ALIAS_PROJECT`) and the
+ * standard unlabeled Dyck grammar.
  *
- * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
- * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
- * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] grammar_type  Grammar variant selector (see `IdrGrammarType`).
+ * @param[in] n_par         Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra         Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal    Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain       Number of extra ordinary (non-bracket) terminal types
+ *                          in the graph. Required for alias grammars
+ *                          (`IDR_ALIAS*`); ignored for non-alias grammars.
  *
  * @return A fully initialized `MRGrammar_t` accepting unlabeled Dyck sequences,
  *         or a zeroed struct on allocation failure.
  */
-MRGrammar_t get_project_grammar(int64_t n_par, int64_t n_bra, bool has_normal);
+MRGrammar_t get_project_grammar(IdrGrammarType grammar_type, int64_t n_par,
+								int64_t n_bra, bool has_normal, int64_t n_plain);
 
 /**
  * @brief Creates an exclusion grammar for Dyck language analysis.
  *
  * Exclusion grammars are used to analyze Dyck languages while excluding
- * specific bracket identifiers from consideration.
+ * specific bracket identifiers from parity tracking. Dispatches between the
+ * partially balanced exclusion grammar (for `IDR_ALIAS_EXCLUDE`) and the
+ * standard Dyck exclusion grammar.
  *
- * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
- * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
- * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
- * @param[in] ex_bra      Index of the bracket type to exclude from parity tracking
- *                        (0 ≤ ex_bra < n_bra).
+ * @param[in] grammar_type  Grammar variant selector (see `IdrGrammarType`).
+ * @param[in] n_par         Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra         Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal    Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain       Number of extra ordinary (non-bracket) terminal types
+ *                          in the graph. Required for alias grammars
+ *                          (`IDR_ALIAS*`); ignored for non-alias grammars.
+ * @param[in] ex_bra        Index of the bracket type to exclude from parity
+ *                          tracking (0 ≤ ex_bra < n_bra).
  *
  * @return A fully initialized Alpha `MRGrammar_t` configured for the specified
  *         analysis, or a zeroed struct on allocation failure.
  */
-MRGrammar_t get_exclude_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
+MRGrammar_t get_exclude_grammar(IdrGrammarType grammar_type, int64_t n_par,
+								int64_t n_bra, bool has_normal, int64_t n_plain,
 								int64_t ex_bra);
 
 /**
@@ -120,16 +122,22 @@ MRGrammar_t get_exclude_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
  *                        via `getProjectSppf`
  * - `IDR_EXCLUDE`      → PARErase — uses PAR grammar; label-erasing iteration
  *                        is applied externally in `mutualRefinement` via
- *                        `getExcludeSppf`
+ *                        `get_exclude_grammar`
  * - `IDR_ALL`          → COM (PAR2E grammar)
  * - `IDR_ALIAS`        → Baseline partially balanced Alpha grammar
  * - `IDR_ALIAS_PARITY` → Partially balanced Alpha grammar with bracket parity (k=1)
  * - `IDR_ALIAS_PARITY2`→ Partially balanced Alpha grammar with bracket parity (k=2)
+ * - `IDR_ALIAS_SE`     → Partially balanced Alpha grammar with bracket valid
+ *                        endpoints (k=2)
+ * - `IDR_ALIAS_EXCLUDE`→ PARErase — uses IDR_ALIAS_PARITY grammar (k=1);
+ *                        label-erasing iteration is applied externally in
+ *                        `mutual_refinement` via `get_exclude_grammar`
  * - `IDR_DEFAULT`      → Standard mutual-refinement base grammar
  *
- * Note: for `IDR_PROJECT`, `IDR_EXCLUDE` and `IDR_ALL`, the grammar itself is the
- * same as a simpler variant — the additional algorithmic logic that defines these
- * methods is handled in `mutualRefinement`, not here.
+ * Note: for `IDR_PROJECT`, `IDR_EXCLUDE`, `IDR_ALL`, `IDR_ALIAS_PROJECT`, and
+ * `IDR_ALIAS_EXCLUDE`, the Alpha grammar itself is the same as a simpler
+ * variant — the additional algorithmic logic that defines these methods is
+ * handled in `mutual_refinement`, not here.
  *
  * @param[in] grammar_type  Grammar variant selector (see `IdrGrammarType`).
  * @param[in] n_par         Number of parenthesis types (pairs of `(`/`)`).
@@ -164,7 +172,8 @@ MRGrammar_t get_alpha_grammar(IdrGrammarType grammar_type, int64_t n_par,
  * - `IDR_EXCLUDE` → PARErase — uses PAR grammar; label-erasing iteration
  *                   is applied externally in `mutualRefinement` via `getExcludeSppf`
  * - `IDR_ALL`     → COM (PAR2E grammar)
- * - `IDR_ALIAS`, `IDR_ALIAS_PARITY`, `IDR_ALIAS_PARITY2`
+ * - `IDR_ALIAS`, `IDR_ALIAS_PARITY`, `IDR_ALIAS_PARITY2`, `IDR_ALIAS_PROJECT`,
+ *   `IDR_ALIAS_SE`, `IDR_ALIAS_EXCLUDE`
  *                 → Symmetric Dyck Beta grammar
  * - `IDR_DEFAULT` → Standard mutual-refinement base grammar
  *

@@ -252,6 +252,84 @@ MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity(
 	int64_t n_par, int64_t n_bra, bool has_normal, int64_t n_plain, int64_t k);
 
 /**
+ * Creates a partially balanced Alpha grammar with k-parity conditions and structured
+ * equality (valid endpoints).
+ *
+ * Special cases by k:
+ * - k=2 → used in method **ALIAS_SE**
+ *
+ * This grammar extends [partially_balanced_dyck_alpha_grammar_k_parity] by combining
+ * bracket parity tracking with the "valid endpoints" condition `R'(Σ_β)`, analogous
+ * to [dyck_alpha_grammar_k_parity_se]. It ensures bracket sequences start in state
+ * QE and end in either QE or QC while preserving partially balanced parenthesis
+ * matching.
+ *
+ * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain     Number of extra ordinary (non-bracket) terminal types in
+ *                        the graph.
+ * @param[in] k           Number of parity groups (1 ≤ k ≤ n_bra).
+ *
+ * @return A fully initialized partially balanced Alpha `MRGrammar_t` with parity and
+ *         structured equality constraints, or a zeroed struct on allocation failure.
+ */
+MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity_se(
+	int64_t n_par, int64_t n_bra, bool has_normal, int64_t n_plain, int64_t k);
+
+/**
+ * Creates a partially balanced Alpha grammar with k-parity conditions and label
+ * exclusion.
+ *
+ * Used in the **ALIAS_EXCLUDE** method.
+ *
+ * This grammar extends [partially_balanced_dyck_alpha_grammar_k_parity] by excluding
+ * a specific bracket label from parity tracking, analogous to
+ * [dyck_alpha_grammar_k_parity_exclude]. The excluded bracket is placed into an
+ * isolated group with zero parity shift so it does not affect parity states.
+ *
+ * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain     Number of extra ordinary (non-bracket) terminal types in
+ *                        the graph.
+ * @param[in] k           Number of parity groups (1 ≤ k ≤ n_bra).
+ * @param[in] ex_bra      Index of the bracket type to exclude from parity tracking
+ *                        (0 ≤ ex_bra < n_bra).
+ *
+ * @return A fully initialized partially balanced Alpha `MRGrammar_t` with parity
+ *         tracking and label exclusion, or a zeroed struct on allocation failure.
+ */
+MRGrammar_t partially_balanced_dyck_alpha_grammar_k_parity_exclude(
+	int64_t n_par, int64_t n_bra, bool has_normal, int64_t n_plain, int64_t k,
+	int64_t ex_bra);
+
+/**
+ * Creates a partially balanced projection grammar that abstracts away specific
+ * parenthesis and bracket labels.
+ *
+ * Used in the **ALIAS_PROJECT** method as the partially balanced counterpart to
+ * [dyck_project_grammar].
+ *
+ * This grammar projects all opening symbols (`(_i`, `[_i`) and closing symbols
+ * (`)_i`, `]_i`) to unlabeled tokens inside the balanced Dyck core, while permitting
+ * unmatched closing parentheses (`)_i`) in the initial ascent and unmatched opening
+ * parentheses (`(_i`) in the final descent.
+ *
+ * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] n_plain     Number of extra ordinary (non-bracket) terminal types in
+ *                        the graph.
+ *
+ * @return A fully initialized partially balanced projection `MRGrammar_t`, or a
+ *         zeroed struct on allocation failure.
+ */
+MRGrammar_t partially_balanced_dyck_project_grammar(int64_t n_par, int64_t n_bra,
+													bool has_normal,
+													int64_t n_plain);
+
+/**
  * Creates a Beta grammar that precisely tracks brackets but approximates
  * parentheses.
  *
