@@ -147,7 +147,7 @@ static GrB_Info over_approx(GrB_Matrix *result, const IdrGraph *graph,
 							IdrGrammarType grammar_type,
 							const IdrGrammar *custom_grammar,
 							GrB_Matrix under_approx, bool valueflow,
-							bool filter_empty, bool all_roots) {
+							bool filter_empty, bool all_roots, bool hull_filter) {
 	if (!result || !graph) {
 		return GrB_NULL_POINTER;
 	}
@@ -163,7 +163,8 @@ static GrB_Info over_approx(GrB_Matrix *result, const IdrGraph *graph,
 
 	if (under_approx == NULL) {
 		GRB_TRY(mutual_refinement(result, graph, grammar_type, custom_grammar,
-								  valueflow, filter_empty, all_roots, NULL, &cache));
+								  valueflow, filter_empty, all_roots, hull_filter,
+								  NULL, &cache));
 		goto cleanup;
 	}
 
@@ -172,7 +173,7 @@ static GrB_Info over_approx(GrB_Matrix *result, const IdrGraph *graph,
 
 	GRB_TRY(mutual_refinement(&mr_result, &cr.condensed_graph, grammar_type,
 							  custom_grammar, valueflow, filter_empty, all_roots,
-							  NULL, &cache));
+							  hull_filter, NULL, &cache));
 
 	GRB_TRY(expand_result(result, mr_result, cr.components, graph->n));
 
@@ -189,15 +190,16 @@ GrB_Info idr_get_over_approx_custom(GrB_Matrix *result, const IdrGraph *graph,
 									GrB_Matrix under_approx, bool valueflow,
 									bool filter_empty) {
 	return over_approx(result, graph, grammar_type, custom_grammar, under_approx,
-					   valueflow, filter_empty, false);
+					   valueflow, filter_empty, false, false);
 }
 
 GrB_Info idr_get_over_approx_refined(GrB_Matrix *result, const IdrGraph *graph,
 									 IdrGrammarType grammar_type,
 									 GrB_Matrix under_approx, bool valueflow,
-									 bool filter_empty, bool all_roots) {
+									 bool filter_empty, bool all_roots,
+									 bool hull_filter) {
 	return over_approx(result, graph, grammar_type, NULL, under_approx, valueflow,
-					   filter_empty, all_roots);
+					   filter_empty, all_roots, hull_filter);
 }
 
 GrB_Info idr_get_over_approx(GrB_Matrix *result, const IdrGraph *graph,

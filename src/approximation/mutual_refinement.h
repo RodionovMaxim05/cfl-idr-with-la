@@ -45,6 +45,9 @@
  *                             either the opening or closing matrix is empty.
  * @param[in]  all_roots       If `true`, refine each converged component per pair
  *                             (`idr_all_roots`; not with `custom_grammar`).
+ * @param[in]  hull_filter     If `true`, only the pairs the parity hull of a
+ *                             side's input graph keeps root its edges
+ *                             (`parity_hull`; not with `target_path`).
  * @param[in]  target_path     Optional target path for on-demand analysis.
  *                             Pass `NULL` for full all-pairs analysis.
  * @param[in]  cache           Cache for intermediate CFL-reachability results.
@@ -54,7 +57,7 @@
 GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
 						   IdrGrammarType grammar_type,
 						   const IdrGrammar *custom_grammar, bool valueflow,
-						   bool filter_empty, bool all_roots,
+						   bool filter_empty, bool all_roots, bool hull_filter,
 						   const TargetPath *target_path, MRCache *cache);
 
 /**
@@ -83,6 +86,7 @@ GrB_Info mutual_refinement(GrB_Matrix *result, const IdrGraph *graph,
  * @param[in]  valueflow       If `true`, apply value-flow post-processing.
  * @param[in]  filter_empty    If `true`, filter empty parenthesis/bracket pairs.
  * @param[in]  all_roots       If `true`, refine each converged component per pair.
+ * @param[in]  hull_filter     If `true`, filter each side by the parity hull.
  * @param[in]  target_path     Optional target path for on-demand analysis.
  *                             Pass `NULL` for full all-pairs analysis.
  * @param[in]  cache           Cache for intermediate results.
@@ -93,4 +97,4 @@ GrB_Info mutual_refinement_with_components(
 	GrB_Matrix *result, IdrGraph *components, GrB_Index **vertex_maps,
 	GrB_Index comp_count, GrB_Index global_n, IdrGrammarType grammar_type,
 	const IdrGrammar *custom_grammar, bool valueflow, bool filter_empty,
-	bool all_roots, const TargetPath *target_path, MRCache *cache);
+	bool all_roots, bool hull_filter, const TargetPath *target_path, MRCache *cache);

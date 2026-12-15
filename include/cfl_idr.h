@@ -223,11 +223,14 @@ GrB_Info idr_get_over_approx_custom(GrB_Matrix *result, const IdrGraph *graph,
 /**
  * @brief `idr_get_over_approx`, and with `all_roots` each converged component is
  * refined per pair (`-all-roots`, see `allroots.h`).
+ * With `hull_filter`, each side is filtered by the parity hull (`-hull`, see
+ * `parity_hull.h`).
  */
 GrB_Info idr_get_over_approx_refined(GrB_Matrix *result, const IdrGraph *graph,
 									 IdrGrammarType grammar_type,
 									 GrB_Matrix under_approx, bool valueflow,
-									 bool filter_empty, bool all_roots);
+									 bool filter_empty, bool all_roots,
+									 bool hull_filter);
 
 /**
  * @brief Filters vertices from the graph that cannot participate in value-flow
