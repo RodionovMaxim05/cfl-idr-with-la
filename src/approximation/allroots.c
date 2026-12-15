@@ -279,9 +279,9 @@ static GrB_Info pass(const Side *s, size_t first, Lanes occ, const Lanes *E,
 	return GrB_SUCCESS;
 }
 
-// The fixpoint E(r) := used_alpha(r) & used_beta(r), LANES pairs at a time, until
+// The fixpoint E(r) := the & of used(r) of the sides, LANES pairs at a time, until
 // no E shrinks; a dead pair loses its root, so its lane leaves E.
-static GrB_Info refine(GrB_Matrix result, size_t m, Side *sides,
+static GrB_Info refine(GrB_Matrix result, size_t m, Side *sides, int n_sides,
 					   const GrB_Index *rows, const GrB_Index *cols, size_t cand) {
 	GrB_Info info = GrB_SUCCESS;
 	Lanes *E = malloc((m + 1) * sizeof(Lanes));
@@ -301,7 +301,7 @@ static GrB_Info refine(GrB_Matrix result, size_t m, Side *sides,
 		for (bool shrunk = true; shrunk;) {
 			Lanes alive = occ;
 			shrunk = false;
-			for (int k = 0; k < 2;
+			for (int k = 0; k < n_sides;
 				 k++) { // Gauss-Seidel: the next side sees the cuts
 				GRB_TRY(pass(&sides[k], first, occ, E, m, used, &alive));
 				for (size_t e = 0; e < m; e++) {
@@ -328,7 +328,7 @@ GrB_Info idr_all_roots(GrB_Matrix result, const IdrGraph *ig, IdrGrammarType typ
 	GrB_Info info = GrB_SUCCESS;
 	GrB_Matrix proven = NULL, open = NULL;
 	GrB_Index *rows = NULL, *cols = NULL, nz = 0;
-	Side sides[2] = {0};
+	Side sides[4] = {0};
 	const size_t labels =
 		(2 * (size_t)ig->n_par) + (2 * (size_t)ig->n_bra) + 1 + (size_t)ig->n_plain;
 	Edges g = {.mat = (GrB_Matrix *)malloc(labels * sizeof(GrB_Matrix)),
@@ -375,9 +375,14 @@ GrB_Info idr_all_roots(GrB_Matrix result, const IdrGraph *ig, IdrGrammarType typ
 		goto cleanup;
 	}
 
-	GRB_TRY(side_init(&sides[0], ig, &g, type, true, rows, cols, nz));
-	GRB_TRY(side_init(&sides[1], ig, &g, type, false, rows, cols, nz));
-	GRB_TRY(refine(result, g.base[g.n], sides, rows, cols, nz));
+	// the sides in the order of mutual_refinement_single, which chains each escd4
+	// side with PAR2E's
+	const int per_side = type == IDR_ESCD4 ? 2 : 1, n_sides = 2 * per_side;
+	for (int k = 0; k < n_sides; k++) {
+		GRB_TRY(side_init(&sides[k], ig, &g, k % per_side ? IDR_ALL : type,
+						  k < per_side, rows, cols, nz));
+	}
+	GRB_TRY(refine(result, g.base[g.n], sides, n_sides, rows, cols, nz));
 
 cleanup:
 	GrB_free(&proven);
@@ -386,7 +391,8 @@ cleanup:
 	free(cols);
 	free((void *)g.mat);
 	free(g.base);
-	side_free(&sides[0]);
-	side_free(&sides[1]);
+	for (int k = 0; k < 4; k++) {
+		side_free(&sides[k]);
+	}
 	return info;
 }

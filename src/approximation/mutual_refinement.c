@@ -233,6 +233,45 @@ cleanup:
 	return info;
 }
 
+// IDR_ESCD4 chains each escd4 side with PAR2E's: runs the PAR2E grammar of the
+// side on *g, keeps in *g the edges it uses and in reach its reachability too.
+static GrB_Info chain_par2e(IdrGraph *g, bool alpha, GrB_Matrix reach,
+							bool filter_empty, const TargetPath *target_path,
+							MRCache *cache, bool *target_found) {
+	GrB_Info info = GrB_SUCCESS;
+	const bool normal = g->normal != NULL;
+	MRGrammar_t gr =
+		alpha ? get_alpha_grammar(IDR_ALL, g->n_par, g->n_bra, normal, g->n_plain)
+			  : get_beta_grammar(IDR_ALL, g->n_par, g->n_bra, normal);
+	GrB_Matrix *edges = (GrB_Matrix *)calloc(gr.terms_count, sizeof(GrB_Matrix));
+	GrB_Matrix chain_reach = NULL;
+	IdrGraph out = {0};
+	if (!gr.rules || !edges) {
+		info = GrB_OUT_OF_MEMORY;
+		goto cleanup;
+	}
+	GRB_TRY(run_cfl_step(g, gr,
+						 alpha ? GRAMMAR_TAG_CHAIN_ALPHA : GRAMMAR_TAG_CHAIN_BETA,
+						 target_path, cache, &chain_reach, &edges, target_found));
+	if (target_path != NULL && !*target_found) {
+		goto cleanup;
+	}
+	GRB_TRY(build_idr_graph(&out, edges, g->n_par, g->n_bra, normal,
+							idr_grammar_plain_count(&gr, g), g->n, filter_empty));
+	idr_graph_free(g);
+	*g = out;
+	GRB_TRY(GrB_Matrix_eWiseMult_BinaryOp(reach, NULL, NULL, GrB_LAND, reach,
+										  chain_reach, NULL));
+cleanup:
+	for (int64_t t = 0; edges && t < gr.terms_count; t++) {
+		GrB_Matrix_free(&edges[t]);
+	}
+	free((void *)edges);
+	GrB_Matrix_free(&chain_reach);
+	grammar_free(&gr);
+	return info;
+}
+
 /**
  * @brief Core mutual-refinement algorithm for a single (non-decomposed) graph.
  *
@@ -345,6 +384,13 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 	if (consume) {
 		idr_graph_free(graph);
 	}
+	if (grammar_type == IDR_ESCD4) {
+		GRB_TRY(chain_par2e(&alpha_graph, true, alpha_reach, filter_empty,
+							target_path, cache, &target_found));
+		if (target_path != NULL && !target_found) {
+			RETURN_EMPTY;
+		}
+	}
 
 	// Beta phase
 	int64_t alpha_n_par = alpha_graph.n_par;
@@ -407,6 +453,13 @@ static GrB_Info mutual_refinement_single(GrB_Matrix *result, const IdrGraph *gra
 												alpha_n_plain));
 	}
 	idr_graph_free(&alpha_graph);
+	if (grammar_type == IDR_ESCD4) {
+		GRB_TRY(chain_par2e(&beta_graph, false, beta_reach, filter_empty,
+							target_path, cache, &target_found));
+		if (target_path != NULL && !target_found) {
+			RETURN_EMPTY;
+		}
+	}
 
 	// Optional: Project phase
 
