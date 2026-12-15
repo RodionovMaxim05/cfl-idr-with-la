@@ -77,7 +77,7 @@ static void free_reach_matrices(GrB_Matrix *reach_matrices, int64_t count) {
 
 GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 					  uint32_t grammar_tag, const TargetPath *target_path,
-					  MRCache *cache, GrB_Matrix *out_reachability,
+					  MRCache *cache, GrB_Matrix roots, GrB_Matrix *out_reachability,
 					  GrB_Matrix **out_edges, bool *target_found) {
 	GrB_Info info = GrB_SUCCESS;
 	char msg[LAGRAPH_MSG_LEN];
@@ -182,6 +182,11 @@ GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 										   target_path->tgt));
 	} else if (reach_res[NT_START] != NULL) {
 		GRB_TRY(extract_non_trivial_paths(out_reachability, reach_res[NT_START]));
+		if (roots) {
+			GRB_TRY(GrB_Matrix_eWiseMult_BinaryOp(*out_reachability, NULL, NULL,
+												  GrB_LAND, *out_reachability, roots,
+												  NULL));
+		}
 	}
 
 	GrB_Index reach_nnz = 0;
@@ -202,7 +207,7 @@ GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 			goto cleanup;
 		}
 
-		GrB_Matrix pairs = target_path ? *out_reachability : NULL;
+		GrB_Matrix pairs = target_path || roots ? *out_reachability : NULL;
 		GRB_TRY(LAGraph_CFL_extract_edges(
 			edges, reach_res, adj_matrices, symbols_amount, grammar.rules,
 			grammar.rules_count, NT_START, pairs, msg));

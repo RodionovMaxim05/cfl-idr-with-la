@@ -87,6 +87,7 @@ typedef enum {
 					  ///< Dyck grammar
 	IDR_EXCLUDE,	  ///< PARErase: Exclusion grammar - Erasing labels
 	IDR_ALL,		  ///< COM: Comprehensive grammar
+	IDR_ESCD4,		  ///< COM with escd4 + parity hull, then PAR2E, on each side
 	IDR_ALIAS,		  ///< Alias grammar (partially balanced alpha + symmetric beta)
 	IDR_ALIAS_PARITY, ///< Alias grammar with bracket parity tracking (k = 1)
 	IDR_ALIAS_PARITY2 ///< Alias grammar with bracket parity tracking (k = 2)
@@ -214,6 +215,15 @@ GrB_Info idr_get_over_approx_custom(GrB_Matrix *result, const IdrGraph *graph,
 									const IdrGrammar *custom_grammar,
 									GrB_Matrix under_approx, bool valueflow,
 									bool filter_empty);
+
+/**
+ * @brief `idr_get_over_approx`, and with `all_roots` each converged component is
+ * refined per pair (`-all-roots`, see `allroots.h`).
+ */
+GrB_Info idr_get_over_approx_refined(GrB_Matrix *result, const IdrGraph *graph,
+									 IdrGrammarType grammar_type,
+									 GrB_Matrix under_approx, bool valueflow,
+									 bool filter_empty, bool all_roots);
 
 /**
  * @brief Filters vertices from the graph that cannot participate in value-flow

@@ -361,3 +361,17 @@ MRGrammar_t dyck_beta_grammar_k_parity_exclude(int64_t n_par, int64_t n_bra,
  */
 MRGrammar_t symmetric_dyck_beta_grammar(int64_t n_par, int64_t n_bra,
 										bool has_normal);
+
+/**
+ * Creates the product of one side's Dyck grammar and the escd4 tree
+ * automaton over its derivations (see escd4_grammar.c).
+ *
+ * @param[in] n_par       Number of parenthesis types (pairs of `(`/`)`).
+ * @param[in] n_bra       Number of bracket types (pairs of `[`/`]`).
+ * @param[in] has_normal  Whether to include an epsilon/unlabeled edge terminal.
+ * @param[in] alpha       Alpha side (exact parentheses) or beta (exact brackets).
+ *
+ * @return A fully initialized `MRGrammar_t`, or a zeroed struct on allocation
+ *         failure.
+ */
+MRGrammar_t escd4_grammar(int64_t n_par, int64_t n_bra, bool has_normal, bool alpha);

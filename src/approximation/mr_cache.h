@@ -17,6 +17,8 @@ typedef enum {
 	GRAMMAR_TAG_ALPHA = 0,			// Alpha grammar tag
 	GRAMMAR_TAG_BETA = 1,			// Beta grammar tag
 	GRAMMAR_TAG_PROJECT = 2,		// Project grammar tag
+	GRAMMAR_TAG_CHAIN_ALPHA = 3,	// PAR2E alpha grammar after escd4's
+	GRAMMAR_TAG_CHAIN_BETA = 4,		// PAR2E beta grammar after escd4's
 	GRAMMAR_TAG_EXCLUDE_BASE = 100, // Base tag for exclusion grammars
 } GrammarTag;
 
