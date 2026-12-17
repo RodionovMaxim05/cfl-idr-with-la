@@ -10,7 +10,7 @@ This project implements approximation techniques based on the research paper ["C
 
 To evaluate these methods, two implementations with different algorithmic approaches were developed:
 
-- **C implementation (this repository):** Uses a linear-algebra-based approach with [the CFL reachability solver from LAGraph](https://github.com/RodionovMaxim05/LAGraph/blob/cfl-idr-optimization/include/LAGraphX.h#L1746).
+- **C implementation (this repository):** Uses a linear-algebra-based approach with [the CFL reachability solver from LAGraph](https://github.com/RodionovMaxim05/LAGraph/blob/cfl-idr-optimization/include/LAGraphX.h#L1746). Algorithmic optimizations (grammar patterns and decoupled edge extraction) and their evaluation are documented in [`Solver_optimizations.pdf`](./Solver_optimizations.pdf).
 - **Kotlin implementation ([`cfl-idr-with-gll`](https://github.com/RodionovMaxim05/cfl-idr-with-gll)):** Uses an explicit graph-traversal approach with the GLL-based CFL reachability solver from [UCFS](https://github.com/FormalLanguageConstrainedPathQuerying/UCFS).
 
 ### Supported Grammars
