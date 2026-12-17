@@ -143,11 +143,11 @@ MRGrammar_t dyck_beta_grammar(int64_t n_par, int64_t n_bra, bool has_normal) {
 MRGrammar_t dyck_beta_grammar_k_parity(int64_t n_par, int64_t n_bra, bool has_normal,
 									   int64_t k) {
 	int64_t num_states = (int64_t)1 << k; // 2^k
+	uint32_t R = 1;						  // without a state machine
 
 	// Arrays for storing the sizes of parentheses and their base IDs
 	int32_t par_group_size[64] = {0};
-	int32_t A_group_base[64] = {0};
-	int32_t B_group_base[64] = {0};
+	int32_t M_group_base[64] = {0};
 	int32_t t_par_open_group_base[64] = {0};
 	int32_t t_par_close_group_base[64] = {0};
 
@@ -163,36 +163,35 @@ MRGrammar_t dyck_beta_grammar_k_parity(int64_t n_par, int64_t n_bra, bool has_no
 	}
 
 	// Nonterminal counts:
-	// S_mask:          num_states
-	// A_i, B_i:        2 * n_par
-	// C_i, D_i:        2 * n_bra
-	// E_{i,im,m}, G_{i,im,m}: for each par i, for each (innerMask, currentMask) pair
+	// S_mask:             num_states
+	// A_i, B_i:           2 * n_par
+	// C_i, D_i:           2 * n_bra
+	// E_{im,i}, G_{im,i}: for each bra i, for each innerMask im,
 	//   we need E and G.
-	//   Total: 2 * n_bra * num_states * num_states (E and G for each combination)
-	// N (if has_normal): 1
-	int64_t nonterms_count = num_states + 2 * n_par + 2 * n_bra +
-							 2 * (n_bra * num_states * num_states) +
-							 (has_normal ? 1 : 0);
+	//   Total: 2 * n_bra * num_states
+	// N:                  1 (if has_normal)
+	int64_t nonterms_count = num_states + n_par + 2 * n_bra +
+							 2 * (n_bra * num_states) + (has_normal ? 1 : 0);
 
 	// Terminal counts:
 	// par_open_i, par_close_i: 2 * n_par
 	// bra_open_i, bra_close_i: 2 * n_bra
-	// `normal` (if has_normal): 1
+	// `normal`               : 1 (if has_normal)
 	int64_t terms_count = 2 * n_par + 2 * n_bra + (has_normal ? 1 : 0);
 
 	// Rules count:
-	// S_0 -> eps:                            1
-	// S_m -> N S_m (for each m):             num_states (if has_normal)
-	// N -> `normal`:                         1          (if has_normal)
-	// Terminal rules for C_i, D_i:           2          (if n_bra>0)
-	// Terminal rules for A, B by groups:     2 * active_groups
-	// Alpha transitions by groups and masks: 2 * active_groups * num_states
-	// Beta transitions:                      3 * num_states * num_states (if
-	//    n_bra>0)
-	int64_t rules_to_alloc = 1 + (has_normal ? num_states + 1 : 0) +
-							 (n_bra > 0 ? 2 : 0) + 2 * active_groups +
-							 2 * active_groups * num_states +
-							 (n_bra > 0 ? (3 * num_states * num_states) : 0);
+	// S_0 -> eps:                       1
+	// S_m -> N S_m:                     1 (if has_normal)
+	// N -> `normal`:                    1 (if has_normal)
+	// Terminal rules for C_i, D_i:      2 (if n_bra > 0)
+	// M_{b,j} -> open_{b,j} by groups:  active_groups
+	// M_{b,j} -> close_{b,j} by groups: active_groups
+	// S_m -> M_{b,j} S_{1 << b}:        active_groups
+	// E_{im,i} -> C_i G_{im,i}:         1 (if n_bra > 0)
+	// G_{im,i} -> S_im D_i:             1 (if n_bra > 0)
+	// S_m -> E_{im,i} S_{m ^ im}:       1 (if n_bra > 0)
+	int64_t rules_to_alloc =
+		1 + (has_normal ? 2 : 0) + 3 * active_groups + ((n_bra > 0) ? 5 : 0);
 
 	MRGrammarConfig config = {.kind = MR_GRAMMAR_BETA, .exclude_index = -1};
 	MRGrammar_t gr =
@@ -208,13 +207,9 @@ MRGrammar_t dyck_beta_grammar_k_parity(int64_t n_par, int64_t n_bra, bool has_no
 
 	int32_t offset = (int32_t)num_states;
 
-	// Label nonterminals A and B with continuous groups
+	// Label nonterminal M with continuous groups
 	for (int64_t b = 0; b < k; b++) {
-		A_group_base[b] = offset;
-		offset += par_group_size[b];
-	}
-	for (int64_t b = 0; b < k; b++) {
-		B_group_base[b] = offset;
+		M_group_base[b] = (par_group_size[b] > 0) ? offset : -1;
 		offset += par_group_size[b];
 	}
 
@@ -224,13 +219,11 @@ MRGrammar_t dyck_beta_grammar_k_parity(int64_t n_par, int64_t n_bra, bool has_no
 	offset += (int32_t)n_bra;
 
 	int32_t E_base = offset;
-	offset += (int32_t)(num_states * num_states * n_bra);
+	offset += (int32_t)(n_bra * num_states);
 	int32_t G_base = offset;
-	offset += (int32_t)(num_states * num_states * n_bra);
-	int32_t NT_N = (has_normal) ? (int32_t)(nonterms_count - 1) : -1;
+	offset += (int32_t)(n_bra * num_states);
 
-#define E_ID(m, im, i) (E_base + ((m) * num_states * n_bra + (im) * n_bra + (i)))
-#define G_ID(m, im, i) (G_base + ((m) * num_states * n_bra + (im) * n_bra + (i)))
+	int32_t NT_N = (has_normal) ? (int32_t)(nonterms_count - 1) : -1;
 
 	// --- Terminal IDs ---
 
@@ -238,115 +231,167 @@ MRGrammar_t dyck_beta_grammar_k_parity(int64_t n_par, int64_t n_bra, bool has_no
 
 	// Label terminals for opening and closing parentheses by groups
 	for (int64_t b = 0; b < k; b++) {
-		t_par_open_group_base[b] = t_idx;
+		t_par_open_group_base[b] = (par_group_size[b] > 0) ? t_idx : -1;
 		t_idx += par_group_size[b];
 	}
 	for (int64_t b = 0; b < k; b++) {
-		t_par_close_group_base[b] = t_idx;
+		t_par_close_group_base[b] = (par_group_size[b] > 0) ? t_idx : -1;
 		t_idx += par_group_size[b];
 	}
 
-	int32_t t_bra_open_0 = t_idx;
+	int32_t t_bra_open_0 = (n_bra > 0) ? t_idx : -1;
 	t_idx += (int32_t)n_bra;
-	int32_t t_bra_close_0 = t_idx;
+	int32_t t_bra_close_0 = (n_bra > 0) ? t_idx : -1;
 	t_idx += (int32_t)n_bra;
 
 	int32_t t_normal_idx = has_normal ? t_idx : -1;
 
+	// --- PAT roles ---
+	LAGraph_Pat_role S_role = {LAGraph_PAT_SYM_S, NT_START, 1, 1, 1};
+	LAGraph_Pat_role E_role = {LAGraph_PAT_SYM_PATILY, E_base, n_bra, n_bra, n_bra};
+	LAGraph_Pat_role G_role = {LAGraph_PAT_SYM_PATILY, G_base, n_bra, n_bra, n_bra};
+	LAGraph_Pat_role plain = {LAGraph_PAT_SYM_PLAIN, 0, 0, 0, 0};
+
 	// --- Rules ---
 
-	// S -> eps
-	rules[r++] = (LAGraph_rule_EWCNF){NT_START, -1, -1, 0, 0};
+	const LAGraph_rule_Pat *d_eps =
+		pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_EPS,
+								   .group = LAGraph_PAT_GROUP_XOR,
+								   .masks = (uint32_t)num_states,
+								   .states = 1,
+								   .idx_count = 1,
+								   .role = {S_role, plain, plain},
+								   .block_symbol = NT_START});
+
+	// S_0 -> eps
+	rules[r++] = (LAGraph_rule_EWCNF){NT_START, -1, -1, 0, 0, d_eps};
 
 	if (has_normal) {
+		const LAGraph_rule_Pat *d_scale =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_SCALE,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = 1,
+									   .idx_count = 1,
+									   .role = {S_role, plain, S_role}});
+
 		// N -> `normal`
-		rules[r++] = (LAGraph_rule_EWCNF){NT_N, TERM(t_normal_idx), -1, 0, 0};
-		// S_m -> N S_m  (for each mask)
-		for (int64_t m = 0; m < num_states; m++) {
-			rules[r++] = (LAGraph_rule_EWCNF){(int32_t)m, NT_N, (int32_t)m, 0, 0};
-		}
+		rules[r++] = (LAGraph_rule_EWCNF){NT_N, TERM(t_normal_idx), -1, 0, 0, NULL};
+		// S_m -> N S_m
+		rules[r++] = (LAGraph_rule_EWCNF){NT_START, NT_N, NT_START, 0, 0, d_scale};
 	}
 
-	// --- Terminal rules ---
+	// Terminal rules for C_i, D_i
 	if (n_bra > 0) {
 		// C_i -> `[_i`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			C_0, TERM(t_bra_open_0), -1, (uint32_t)n_bra,
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
+		rules[r++] = (LAGraph_rule_EWCNF){C_0,
+										  TERM(t_bra_open_0),
+										  -1,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 		// D_i -> `]_i`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			D_0, TERM(t_bra_close_0), -1, (uint32_t)n_bra,
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
+		rules[r++] = (LAGraph_rule_EWCNF){D_0,
+										  TERM(t_bra_close_0),
+										  -1,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 	}
 
-	// Terminal rules for parentheses
+	// --- M-patily transition rules (merged open/close for group b) ---
 	for (int64_t b = 0; b < k; b++) {
 		if (par_group_size[b] == 0) {
 			continue;
 		}
 
-		// A_{b, j} -> `(_{b, j}`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			A_group_base[b], TERM(t_par_open_group_base[b]), -1,
-			(uint32_t)par_group_size[b],
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
-		// B_{b, j} -> `)_{b, j}`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			B_group_base[b], TERM(t_par_close_group_base[b]), -1,
-			(uint32_t)par_group_size[b],
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
-	}
+		// M_{b,j} -> `(_{b,j}`
+		rules[r++] = (LAGraph_rule_EWCNF){M_group_base[b],
+										  TERM(t_par_open_group_base[b]),
+										  -1,
+										  (uint32_t)par_group_size[b],
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 
-	// --- Alpha transition rules ---
-	for (int64_t b = 0; b < k; b++) {
-		if (par_group_size[b] == 0) {
-			continue;
-		}
-		int64_t bit = (int64_t)1 << b;
+		// M_{b,j} -> `)_{b,j}`
+		rules[r++] = (LAGraph_rule_EWCNF){M_group_base[b],
+										  TERM(t_par_close_group_base[b]),
+										  -1,
+										  (uint32_t)par_group_size[b],
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 
-		for (int64_t m = 0; m < num_states; m++) {
-			int32_t next = (int32_t)(m ^ bit);
+		const LAGraph_rule_Pat *d_conv =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_CONV,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = 1,
+									   .idx_count = (uint32_t)par_group_size[b],
+									   .role = {S_role, plain, S_role},
+									   .element = (int64_t)1 << b});
 
-			// S_m -> A_{b, j} S_{m ^ bit}
-			rules[r++] = (LAGraph_rule_EWCNF){
-				NT_START + (int32_t)m, A_group_base[b], NT_START + next,
-				(uint32_t)par_group_size[b], LAGraph_EWNCF_INDEX_PROD_A};
-
-			// S_m -> B_{b, j} S_{m ^ bit}
-			rules[r++] = (LAGraph_rule_EWCNF){
-				NT_START + (int32_t)m, B_group_base[b], NT_START + next,
-				(uint32_t)par_group_size[b], LAGraph_EWNCF_INDEX_PROD_A};
-		}
+		// S_m -> M_{b,j} S_{m ^ (1 << b)}
+		rules[r++] = (LAGraph_rule_EWCNF){NT_START,
+										  M_group_base[b],
+										  NT_START,
+										  (uint32_t)par_group_size[b],
+										  LAGraph_EWNCF_INDEX_PROD_A,
+										  d_conv};
 	}
 
 	// --- Beta transition rules ---
 	if (n_bra > 0) {
-		for (int64_t m = 0; m < num_states; m++) {
-			for (int64_t im = 0; im < num_states; im++) {
-				int64_t next = m ^ im;
+		const LAGraph_rule_Pat *d_left =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_LEFT,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = 1,
+									   .idx_count = (uint32_t)n_bra,
+									   .role = {E_role, plain, G_role}});
 
-				// S_m -> C_i E_{m,im,i}
-				rules[r++] = (LAGraph_rule_EWCNF){
-					NT_START + (int32_t)m, C_0, E_ID(m, im, 0), (uint32_t)n_bra,
-					LAGraph_EWNCF_INDEX_PROD_A | LAGraph_EWNCF_INDEX_PROD_B};
+		const LAGraph_rule_Pat *d_right =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_RIGHT,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = 1,
+									   .idx_count = (uint32_t)n_bra,
+									   .role = {G_role, S_role, plain}});
 
-				// E_{m,im,i} -> S_im G_{m,im,i}
-				rules[r++] = (LAGraph_rule_EWCNF){
-					E_ID(m, im, 0), NT_START + (int32_t)im, G_ID(m, im, 0),
-					(uint32_t)n_bra,
-					LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_B};
+		const LAGraph_rule_Pat *d_alpha =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_CONV,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_states,
+									   .states = 1,
+									   .idx_count = (uint32_t)n_bra,
+									   .role = {S_role, E_role, S_role},
+									   .element = LAGraph_PAT_ALL_ELEMENTS});
 
-				// G_{m,im,i} -> D_i S_next
-				rules[r++] = (LAGraph_rule_EWCNF){
-					G_ID(m, im, 0), D_0, NT_START + next, (uint32_t)n_bra,
-					LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
-			}
-		}
+		// LEFT: E_{im,i} -> A_i G_{im,i}
+		rules[r++] = (LAGraph_rule_EWCNF){E_base,
+										  C_0,
+										  G_base,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A |
+											  LAGraph_EWNCF_INDEX_PROD_B,
+										  d_left};
+
+		// RIGHT: G_{im,i} -> S_im B_i
+		rules[r++] = (LAGraph_rule_EWCNF){G_base,
+										  NT_START,
+										  D_0,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_B,
+										  d_right};
+
+		// CONV ALL: S_m -> E_{im, i} S_{m ^ im}
+		rules[r++] = (LAGraph_rule_EWCNF){NT_START, E_base, NT_START, 0, 0, d_alpha};
 	}
-
-// Cleanup macros
-#undef E_ID
-#undef G_ID
 
 	return gr;
 }
@@ -354,16 +399,17 @@ MRGrammar_t dyck_beta_grammar_k_parity(int64_t n_par, int64_t n_bra, bool has_no
 MRGrammar_t dyck_beta_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 										  bool has_normal, int64_t k) {
 	int64_t num_parity_states = (int64_t)1 << k;
+	uint32_t R = RSTATE_COUNT;
 	int64_t s_count = num_parity_states * RSTATE_COUNT * RSTATE_COUNT;
 
-	// Arrays for storing the sizes of parentheses and their base IDs
+	// Arrays for storing the sizes of brackets and their base IDs
 	int32_t par_group_size[64] = {0};
 	int32_t A_group_base[64] = {0};
 	int32_t B_group_base[64] = {0};
 	int32_t t_par_open_group_base[64] = {0};
 	int32_t t_par_close_group_base[64] = {0};
 
-	// Distribute n_par brackets into k bit groups
+	// Distribute n_bra brackets into k bit groups
 	int64_t active_groups = 0;
 	for (int64_t b = 0; b < k; b++) {
 		if (b < n_par) {
@@ -375,51 +421,37 @@ MRGrammar_t dyck_beta_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 	}
 
 	// Nonterminal counts (beta-SE: bra roles swapped with alpha-SE):
-	// S (start):                1
-	// Eps:                      1
-	// S_{mask, qStart, qEnd}:   s_count
-	// A_i, B_i (par aux):       2 * n_par
-	// C_i, D_i (bra aux):       2 * n_bra
-	// E_{im,m,qs,qmid,qe,i},
-	// G_{im,m,qs,qmid,qe,i}:    2 * n_bra * num_parity_states * num_parity_states
-	//                              * RSTATE_COUNT^3 (im, m, qs, qmid, qe, i)
-	// N (if has_normal):        1
-	int64_t eg_count = n_bra * num_parity_states * num_parity_states * RSTATE_COUNT *
-					   RSTATE_COUNT * RSTATE_COUNT;
-
+	// S (start):                          1
+	// Eps:                                1
+	// S_{mask, qStart, qEnd}:             s_count
+	// A_i, B_i (par aux):                 2 * n_par
+	// C_i, D_i (bra aux):                 2 * n_bra
+	// E_{im,qs,qmid,i}, G_{im,qs,qmid,i}: for each bra i, for each (im,qs,qmid)
+	//   triple, we need E and G.
+	//   Total: 2 * n_bra * num_parity_states * RSTATE_COUNT^2
+	// N:                                  1 (if has_normal)
+	int64_t eg_count = n_bra * num_parity_states * RSTATE_COUNT * RSTATE_COUNT;
 	int64_t nonterms_count =
 		2 + s_count + 2 * n_par + 2 * n_bra + 2 * eg_count + (has_normal ? 1 : 0);
 
 	int64_t terms_count = 2 * n_par + 2 * n_bra + (has_normal ? 1 : 0);
 
 	// Rules count:
-	// Eps -> eps:                                        1
-	// S -> S_{0,QE,QE} Eps, S -> S_{0,QE,QC} Eps:        2
-	// S_{0,q,q} -> eps (for each q):                     RSTATE_COUNT
-	// N -> `normal`, S_{m,qs,qe} -> N S_{m,qs,qe}:       1 + s_count (if has_normal)
-	// A_i -> `(_i`, B_i -> `)_i`:                        2 * active_groups
-	// S_{m,qs,qe} -> A_i S_{next,QO,qe}:                 active_groups * s_count
-	// S_{m,qs,qe} -> B_i S_{next,QC,qe} (qs!=QE):        active_groups *
-	//                                                       num_parity_states *
-	//                                                       RSTATE_COUNT *
-	//                                                       (RSTATE_COUNT - 1)
-	// C_i -> `[_i`, D_i -> `]_i`:                        2
-	// S_{m,qs,qe} -> C_i E_{...}:                        s_count *
-	//                                                       num_parity_states *
-	//                                                       RSTATE_COUNT
-	// E_{i,im,m,qs,qmid,qe} -> S_{im,qs,qmid} G_{...}:   s_count *
-	//                                                       num_parity_states *
-	//                                                       RSTATE_COUNT
-	// G_{i,im,m,qs,qmid,qe} -> D_i S_{next,qmid,qe}:     s_count *
-	//                                                       num_parity_states *
-	//                                                       RSTATE_COUNT
-	int64_t indexed_par_close_count =
-		active_groups * num_parity_states * RSTATE_COUNT * (RSTATE_COUNT - 1);
-	int64_t bra_eg_count = s_count * num_parity_states * RSTATE_COUNT;
-	int64_t rules_to_alloc = 3 + RSTATE_COUNT + (has_normal ? s_count + 1 : 0) +
-							 2 * active_groups + (active_groups * s_count) +
-							 indexed_par_close_count +
-							 ((n_bra > 0) ? (2 + 3 * bra_eg_count) : 0);
+	// Eps -> eps:                                       1
+	// S -> S_{0,QE,QE} Eps, S -> S_{0,QE,QC} Eps:       2
+	// S_{0,q,q} -> eps (for each q):                    RSTATE_COUNT
+	// N -> `normal`:                                    1 (if has_normal)
+	// S_base -> N S_base:                               1 (if has_normal)
+	// Terminal rules C_i, D_i:                          2 (if n_bra > 0)
+	// Terminal rules C, D by groups:                    2 * active_groups
+	// S_{m,qs,qe} -> A_i S_{next,QO,qe}:                active_groups
+	// S_{m,qs,qe} -> B_i S_{next,QC,qe} (qs!=QE):       active_groups
+	// E_{im,qs,qmid,i} -> C_i G_{...}:                  1 (if n_bra > 0)
+	// G_{im,qs,qmid,i} -> S_{im,qs,qmid} D_i:           1 (if n_bra > 0)
+	// S_{m,qs,qe} -> E_{im,qs,qmid,i} S_{next,qmid,qe}: 1 (if n_bra > 0)
+	int64_t rules_to_alloc = 3 + RSTATE_COUNT + (has_normal ? 2 : 0) +
+							 2 * active_groups + 2 * active_groups +
+							 ((n_bra > 0) ? 5 : 0);
 
 	MRGrammarConfig config = {.kind = MR_GRAMMAR_BETA, .exclude_index = -1};
 	MRGrammar_t gr =
@@ -456,23 +488,9 @@ MRGrammar_t dyck_beta_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 	int32_t G_base = offset + (int32_t)eg_count;
 	int32_t NT_N = (has_normal) ? (int32_t)(nonterms_count - 1) : -1;
 
-	// --- Nonterminal IDs helpers ---
-
 #define NT_S(mask, qs, qe)                                                          \
 	((int32_t)(S_base + (mask) * RSTATE_COUNT * RSTATE_COUNT +                      \
 			   (qs) * RSTATE_COUNT + (qe)))
-
-#define E_IDX(im, m, qs, qmid, qe, i)                                               \
-	((int64_t)(im) * num_parity_states * RSTATE_COUNT * RSTATE_COUNT *              \
-		 RSTATE_COUNT * n_bra +                                                     \
-	 (int64_t)(m) * RSTATE_COUNT * RSTATE_COUNT * RSTATE_COUNT * n_bra +            \
-	 (int64_t)(qs) * RSTATE_COUNT * RSTATE_COUNT * n_bra +                          \
-	 (int64_t)(qmid) * RSTATE_COUNT * n_bra + (int64_t)(qe) * n_bra + (int64_t)(i))
-
-#define E_ID(im, m, qs, qmid, qe, i)                                                \
-	(E_base + (int32_t)E_IDX(im, m, qs, qmid, qe, i))
-#define G_ID(im, m, qs, qmid, qe, i)                                                \
-	(G_base + (int32_t)E_IDX(im, m, qs, qmid, qe, i))
 
 	// --- Terminal IDs ---
 
@@ -488,41 +506,78 @@ MRGrammar_t dyck_beta_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 		t_idx += par_group_size[b];
 	}
 
-	int32_t t_bra_open_0 = t_idx;
+	int32_t t_bra_open_0 = (n_bra > 0) ? t_idx : -1;
 	t_idx += (int32_t)n_bra;
-	int32_t t_bra_close_0 = t_idx;
+	int32_t t_bra_close_0 = (n_bra > 0) ? t_idx : -1;
 	t_idx += (int32_t)n_bra;
 
 	int32_t t_normal_idx = has_normal ? t_idx : -1;
 
+	// --- PAT roles ---
+	LAGraph_Pat_role S_role = {LAGraph_PAT_SYM_S, S_base, (int64_t)R * (int64_t)R,
+							   (int64_t)R, 1};
+	LAGraph_Pat_role E_role = {LAGraph_PAT_SYM_PATILY, E_base,
+							   (int64_t)R * (int64_t)R * n_bra, (int64_t)R * n_bra,
+							   n_bra};
+	LAGraph_Pat_role G_role = {LAGraph_PAT_SYM_PATILY, G_base,
+							   (int64_t)R * (int64_t)R * n_bra, (int64_t)R * n_bra,
+							   n_bra};
+	LAGraph_Pat_role plain = {LAGraph_PAT_SYM_PLAIN, 0, 0, 0, 0};
+
 	// --- Rules ---
 
-	rules[r++] = (LAGraph_rule_EWCNF){NT_EPS, -1, -1, 0, 0};
-	rules[r++] =
-		(LAGraph_rule_EWCNF){NT_START, NT_S(0, RSTATE_QE, RSTATE_QE), NT_EPS, 0, 0};
-	rules[r++] =
-		(LAGraph_rule_EWCNF){NT_START, NT_S(0, RSTATE_QE, RSTATE_QC), NT_EPS, 0, 0};
+	// Eps -> eps
+	rules[r++] = (LAGraph_rule_EWCNF){NT_EPS, -1, -1, 0, 0, NULL};
 
+	// S -> S_{0,QE,QE} Eps, S -> S_{0,QE,QC} Eps
+
+	int32_t proj_blocks[2] = {NT_S(0, RSTATE_QE, RSTATE_QE),
+							  NT_S(0, RSTATE_QE, RSTATE_QC)};
+	for (int j = 0; j < 2; j++) {
+		const LAGraph_rule_Pat *d_proj =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_PROJECT,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = 1,
+									   .role = {plain, S_role, plain},
+									   .block_symbol = proj_blocks[j]});
+
+		rules[r++] =
+			(LAGraph_rule_EWCNF){NT_START, proj_blocks[j], NT_EPS, 0, 0, d_proj};
+	}
+
+	// S_{0,q,q} -> eps
 	for (int q = 0; q < RSTATE_COUNT; q++) {
-		rules[r++] = (LAGraph_rule_EWCNF){NT_S(0, q, q), -1, -1, 0, 0};
+		const LAGraph_rule_Pat *d_eps =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_EPS,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = 1,
+									   .role = {S_role, plain, plain},
+									   .block_symbol = NT_S(0, q, q)});
+		rules[r++] = (LAGraph_rule_EWCNF){NT_S(0, q, q), -1, -1, 0, 0, d_eps};
 	}
 
 	// --- Normal rules ---
 	if (has_normal) {
+		const LAGraph_rule_Pat *d_scale =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_SCALE,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = 1,
+									   .role = {S_role, plain, S_role}});
+
 		// N -> `normal`
-		rules[r++] = (LAGraph_rule_EWCNF){NT_N, TERM(t_normal_idx), -1, 0, 0};
-		// S_{m,qs,qe} -> N S_{m,qs,qe}  (for each m, qs, qe)
-		for (int64_t m = 0; m < num_parity_states; m++) {
-			for (int64_t qs = 0; qs < RSTATE_COUNT; qs++) {
-				for (int64_t qe = 0; qe < RSTATE_COUNT; qe++) {
-					rules[r++] = (LAGraph_rule_EWCNF){NT_S(m, qs, qe), NT_N,
-													  NT_S(m, qs, qe), 0, 0};
-				}
-			}
-		}
+		rules[r++] = (LAGraph_rule_EWCNF){NT_N, TERM(t_normal_idx), -1, 0, 0, NULL};
+		// S_{m,qs,qe} -> N S_{m,qs,qe}
+		rules[r++] = (LAGraph_rule_EWCNF){S_base, NT_N, S_base, 0, 0, d_scale};
 	}
 
 	// --- Terminal rules ---
+
 	// Terminal rules for parenthesis by groups
 	for (int64_t b = 0; b < k; b++) {
 		if (par_group_size[b] == 0) {
@@ -530,27 +585,41 @@ MRGrammar_t dyck_beta_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 		}
 
 		// A_{b, j} -> `(_{b, j}`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			A_group_base[b], TERM(t_par_open_group_base[b]), -1,
-			(uint32_t)par_group_size[b],
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
+		rules[r++] = (LAGraph_rule_EWCNF){A_group_base[b],
+										  TERM(t_par_open_group_base[b]),
+										  -1,
+										  (uint32_t)par_group_size[b],
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 		// B_{b, j} -> `)_{b, j}`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			B_group_base[b], TERM(t_par_close_group_base[b]), -1,
-			(uint32_t)par_group_size[b],
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
+		rules[r++] = (LAGraph_rule_EWCNF){B_group_base[b],
+										  TERM(t_par_close_group_base[b]),
+										  -1,
+										  (uint32_t)par_group_size[b],
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 	}
 
 	// Terminal rules for brackets
 	if (n_bra > 0) {
 		// C_i -> `[_i`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			C_0, TERM(t_bra_open_0), -1, (uint32_t)n_bra,
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
+		rules[r++] = (LAGraph_rule_EWCNF){C_0,
+										  TERM(t_bra_open_0),
+										  -1,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 		// D_i -> `]_i`
-		rules[r++] = (LAGraph_rule_EWCNF){
-			D_0, TERM(t_bra_close_0), -1, (uint32_t)n_bra,
-			LAGraph_EWNCF_INDEX_NONTERM | LAGraph_EWNCF_INDEX_PROD_A};
+		rules[r++] = (LAGraph_rule_EWCNF){D_0,
+										  TERM(t_bra_close_0),
+										  -1,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A,
+										  NULL};
 	}
 
 	// --- Alpha transitions rules ---
@@ -558,71 +627,107 @@ MRGrammar_t dyck_beta_grammar_k_parity_se(int64_t n_par, int64_t n_bra,
 		if (par_group_size[b] == 0) {
 			continue;
 		}
-		int64_t bit = (int64_t)1 << b;
 
-		for (int64_t m = 0; m < num_parity_states; m++) {
-			int64_t next = m ^ bit;
-			for (int qs = 0; qs < RSTATE_COUNT; qs++) {
-				for (int64_t qe = 0; qe < RSTATE_COUNT; qe++) {
-					// S_{m,qs,qe} -> A_{b,j} S_{next,QO,qe}  (open par, always
-					//   allowed)
-					rules[r++] = (LAGraph_rule_EWCNF){
-						NT_S(m, qs, qe), A_group_base[b], NT_S(next, RSTATE_QO, qe),
-						(uint32_t)par_group_size[b], LAGraph_EWNCF_INDEX_PROD_A};
-
-					// S_{m,qs,qe} -> B_{b,j} S_{next,QC,qe}  (close par, forbidden
-					//   from QE)
-					if (qs != RSTATE_QE) {
-						rules[r++] = (LAGraph_rule_EWCNF){
-							NT_S(m, qs, qe), B_group_base[b],
-							NT_S(next, RSTATE_QC, qe), (uint32_t)par_group_size[b],
-							LAGraph_EWNCF_INDEX_PROD_A};
-					}
-				}
+		LAGraph_Pat_state_entry open_ents[RSTATE_COUNT];
+		LAGraph_Pat_state_entry close_ents[RSTATE_COUNT];
+		uint32_t n_open = 0, n_close = 0;
+		for (int qs = 0; qs < RSTATE_COUNT; qs++) {
+			open_ents[n_open++] = (LAGraph_Pat_state_entry){qs, RSTATE_QO};
+			if (qs != RSTATE_QE) {
+				close_ents[n_close++] = (LAGraph_Pat_state_entry){qs, RSTATE_QC};
 			}
 		}
+		const LAGraph_Pat_state_map *open_map = pat_map_new(n_open, open_ents);
+		const LAGraph_Pat_state_map *close_map = pat_map_new(n_close, close_ents);
+
+		const LAGraph_rule_Pat *d_open =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_CONV,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = (uint32_t)par_group_size[b],
+									   .role = {S_role, plain, S_role},
+									   .element = (int64_t)1 << b,
+									   .state = open_map});
+
+		const LAGraph_rule_Pat *d_close =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_CONV,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = (uint32_t)par_group_size[b],
+									   .role = {S_role, plain, S_role},
+									   .element = (int64_t)1 << b,
+									   .state = close_map});
+
+		// S_{m,qs,qe} -> A_{b,j} S_{1<<b,QO,qe}  (open par, always allowed)
+		rules[r++] = (LAGraph_rule_EWCNF){S_base,
+										  A_group_base[b],
+										  S_base,
+										  (uint32_t)par_group_size[b],
+										  LAGraph_EWNCF_INDEX_PROD_A,
+										  d_open};
+
+		// S_{m,qs,qe} -> B_{b,j} S_{1<<b,QC,qe}  (close par, forbidden from QE)
+		rules[r++] = (LAGraph_rule_EWCNF){S_base,
+										  B_group_base[b],
+										  S_base,
+										  (uint32_t)par_group_size[b],
+										  LAGraph_EWNCF_INDEX_PROD_A,
+										  d_close};
 	}
 
 	// --- Beta transitions rules ---
 	if (n_bra > 0) {
-		for (int64_t m = 0; m < num_parity_states; m++) {
-			for (int64_t im = 0; im < num_parity_states; im++) {
-				int64_t next = m ^ im;
-				for (int qs = 0; qs < RSTATE_COUNT; qs++) {
-					for (int qmid = 0; qmid < RSTATE_COUNT; qmid++) {
-						for (int64_t qe = 0; qe < RSTATE_COUNT; qe++) {
-							int32_t cur_e = E_ID(im, m, qs, qmid, qe, 0);
-							int32_t cur_g = G_ID(im, m, qs, qmid, qe, 0);
+		const LAGraph_rule_Pat *d_left =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_LEFT,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = (uint32_t)n_bra,
+									   .role = {E_role, plain, G_role}});
 
-							// S_{m,qs,qe} -> C_i E_{im,m,qs,qmid,qe,i}
-							rules[r++] = (LAGraph_rule_EWCNF){
-								NT_S(m, qs, qe), C_0, cur_e, (uint32_t)n_bra,
-								LAGraph_EWNCF_INDEX_PROD_A |
-									LAGraph_EWNCF_INDEX_PROD_B};
+		const LAGraph_rule_Pat *d_right =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_RIGHT,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = (uint32_t)n_bra,
+									   .role = {G_role, S_role, plain}});
 
-							// E_{im,m,qs,qmid,qe,i} -> S_{im,qs,qmid}
-							//  G_{im,m,qs,qmid,qe,i}
-							rules[r++] = (LAGraph_rule_EWCNF){
-								cur_e, NT_S(im, qs, qmid), cur_g, (uint32_t)n_bra,
-								LAGraph_EWNCF_INDEX_NONTERM |
-									LAGraph_EWNCF_INDEX_PROD_B};
+		const LAGraph_rule_Pat *d_alpha =
+			pat_new((LAGraph_rule_Pat){.kind = LAGraph_PAT_CONV,
+									   .group = LAGraph_PAT_GROUP_XOR,
+									   .masks = (uint32_t)num_parity_states,
+									   .states = R,
+									   .idx_count = (uint32_t)n_bra,
+									   .role = {S_role, E_role, S_role},
+									   .element = LAGraph_PAT_ALL_ELEMENTS});
 
-							// G_{im,m,qs,qmid,qe,i} -> D_i S_{next,qmid,qe}
-							rules[r++] = (LAGraph_rule_EWCNF){
-								cur_g, D_0, NT_S(next, qmid, qe), (uint32_t)n_bra,
-								LAGraph_EWNCF_INDEX_NONTERM |
-									LAGraph_EWNCF_INDEX_PROD_A};
-						}
-					}
-				}
-			}
-		}
+		// E_{im,qs,qmid,i} -> C_i G_{im,qs,qmid,i}
+		rules[r++] = (LAGraph_rule_EWCNF){E_base,
+										  C_0,
+										  G_base,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_A |
+											  LAGraph_EWNCF_INDEX_PROD_B,
+										  d_left};
+
+		// G_{im,qs,qmid,i} -> S_{im,qs,qmid} D_i
+		rules[r++] = (LAGraph_rule_EWCNF){G_base,
+										  S_base,
+										  D_0,
+										  (uint32_t)n_bra,
+										  LAGraph_EWNCF_INDEX_NONTERM |
+											  LAGraph_EWNCF_INDEX_PROD_B,
+										  d_right};
+
+		// S_{m,qs,qe} -> E_{im,qs,qmid,i} S_{m^im,qmid,qe}
+		rules[r++] = (LAGraph_rule_EWCNF){S_base, E_base, S_base, 0, 0, d_alpha};
 	}
 
 #undef NT_S
-#undef EG_IDX
-#undef E_ID
-#undef G_ID
 
 	return gr;
 }

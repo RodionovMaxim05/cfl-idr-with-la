@@ -10,7 +10,7 @@ This project implements approximation techniques based on the research paper ["C
 
 To evaluate these methods, two implementations with different algorithmic approaches were developed:
 
-- **C implementation (this repository):** Uses a linear-algebra-based approach with [the CFL reachability solver from LAGraph](https://github.com/SparseLinearAlgebra/LAGraph/blob/homka122/all_algorithms_benchmark/include/LAGraphX.h#L1117).
+- **C implementation (this repository):** Uses a linear-algebra-based approach with [the CFL reachability solver from LAGraph](https://github.com/RodionovMaxim05/LAGraph/blob/cfl-idr-optimization/include/LAGraphX.h#L1746). Algorithmic optimizations (grammar patterns and decoupled edge extraction) and their evaluation are documented in [`Solver_optimizations.pdf`](./Solver_optimizations.pdf).
 - **Kotlin implementation ([`cfl-idr-with-gll`](https://github.com/RodionovMaxim05/cfl-idr-with-gll)):** Uses an explicit graph-traversal approach with the GLL-based CFL reachability solver from [UCFS](https://github.com/FormalLanguageConstrainedPathQuerying/UCFS).
 
 ### Supported Grammars
@@ -72,7 +72,7 @@ GrB_Info info = idr_remove_valueflow_unreachable(&filtered_graph, &original_grap
 
 - C11-compatible compiler (developed and tested with GCC 13.3)
 - [GraphBLAS library](https://github.com/DrTimothyAldenDavis/GraphBLAS) installed
-- [LAGraph library](https://github.com/SparseLinearAlgebra/LAGraph/tree/homka122/all_algorithms_benchmark) is cloned and LAGRAPH_DIR variable points to the library's root directory (**note that `all_algorithms_benchmark` branch is required**)
+- [LAGraph library](https://github.com/RodionovMaxim05/LAGraph/tree/cfl-idr-optimization) is cloned and LAGRAPH_DIR variable points to the library's root directory (**note that `cfl-idr-optimization` branch is required**)
 - CMake 3.20+
 - Optional: valgrind for memory checking, clang-format, clang-tidy for code quality
 
