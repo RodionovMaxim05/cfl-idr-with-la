@@ -73,7 +73,9 @@
 // inside of an exact pair is P_k -> S_q Eps for image[q] = k, so there are 4
 // such atoms, not 6. The rules are binary: Start -> S_E Eps,
 // W_k = (_b P_k )_b -> A H_k with H_k -> P_k B, [_a S_E ]_a -> O F with
-// F -> Start C, a symbol per bracket.
+// F -> Start C, a symbol per bracket. The S_q are the PAT family S_{q,0}:
+// KEEP is a SCALE, STEP a CONV with combine[T] as the state map, FROM_S a
+// PROJECT.
 enum { E, Eo, U, Uo, X, Xo, R };
 enum { EE, EX, XE, XX, OPEN, CLOSE, ATOMS };
 #define B(q) (1U << (q))
@@ -89,6 +91,19 @@ static const uint32_t combine[ATOMS][R] = {
 
 static const int image[R] = {EE, EX, XE, XX, XE, XX};
 
+static const LAGraph_Pat_state_map *transitions(int atom) {
+	LAGraph_Pat_state_entry ents[R * R];
+	uint32_t n = 0;
+	for (int b = 0; b < R; b++) {
+		for (int c = 0; c < R; c++) {
+			if (combine[atom][b] >> c & 1) {
+				ents[n++] = (LAGraph_Pat_state_entry){c, b};
+			}
+		}
+	}
+	return pat_map_new(n, ents);
+}
+
 MRGrammar_t escd4_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
 						  bool alpha) {
 	const uint32_t n_ex = (uint32_t)(alpha ? n_par : n_bra);
@@ -101,7 +116,7 @@ MRGrammar_t escd4_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
 
 	int32_t nonterms_count = NT_START + 1;
 #define NEW(n) ((nonterms_count += (int32_t)(n)) - (int32_t)(n))
-	const int32_t eps = NEW(1), s = NEW(R), keep = NEW(1), o = NEW(n_fr),
+	const int32_t eps = NEW(1), s = NEW(R * R), keep = NEW(1), o = NEW(n_fr),
 				  c = NEW(n_fr), f = NEW(n_fr), a = NEW(n_ex), b = NEW(n_ex),
 				  p = NEW(XX + 1), h = NEW((XX + 1) * n_ex), w = NEW(XX + 1);
 #undef NEW
@@ -115,23 +130,30 @@ MRGrammar_t escd4_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
 	const int ix_n = LAGraph_EWNCF_INDEX_NONTERM, ix_a = LAGraph_EWNCF_INDEX_PROD_A,
 			  ix_b = LAGraph_EWNCF_INDEX_PROD_B;
 #define RULE(...) (gr.rules[r++] = (LAGraph_rule_EWCNF){__VA_ARGS__})
-#define S_(q) (s + (q))
-#define FROM_S(lhs, q) RULE(lhs, S_(q), eps, 0, 0)
+	const LAGraph_Pat_role S = {LAGraph_PAT_SYM_S, s, (int64_t)R * R, R, 1};
+	const LAGraph_Pat_role plain = {LAGraph_PAT_SYM_PLAIN, 0, 0, 0, 0};
+#define PAT(k, idx, role0, role1, role2, ...)                                       \
+	pat_new((LAGraph_rule_Pat){.kind = (k),                                         \
+							   .group = LAGraph_PAT_GROUP_XOR,                      \
+							   .masks = 1,                                          \
+							   .states = R,                                         \
+							   .idx_count = (idx),                                  \
+							   .role = {role0, role1, role2},                       \
+							   __VA_ARGS__})
+#define S_(q) (s + (q) * R)
+#define FROM_S(lhs, q)                                                              \
+	RULE(lhs, S_(q), eps, 0, 0,                                                     \
+		 PAT(LAGraph_PAT_PROJECT, 1, plain, S, plain, .block_symbol = S_(q)))
 #define KEEP(sym)                                                                   \
-	for (int q = 0; q < R; q++) {                                                   \
-		RULE(S_(q), sym, S_(q), 0, 0);                                              \
-	}
+	RULE(s, sym, s, 0, 0, PAT(LAGraph_PAT_SCALE, 1, S, plain, S, .element = 0))
 #define STEP(atom, sym, count, flags)                                               \
-	for (int from = 0; from < R; from++) {                                          \
-		for (int to = 0; to < R; to++) {                                            \
-			if (combine[atom][from] >> to & 1) {                                    \
-				RULE(S_(to), sym, S_(from), count, flags);                          \
-			}                                                                       \
-		}                                                                           \
-	}
+	RULE(s, sym, s, count, flags,                                                   \
+		 PAT(LAGraph_PAT_CONV, (count) ? (count) : 1, S, plain, S,                  \
+			 .state = transitions(atom)))
 
 	FROM_S(NT_START, E);
-	RULE(S_(E), -1, -1, 0, 0);
+	RULE(S_(E), -1, -1, 0, 0,
+		 PAT(LAGraph_PAT_EPS, 1, S, plain, plain, .block_symbol = S_(E)));
 	RULE(eps, -1, -1, 0, 0);
 	KEEP(keep);
 	if (has_normal) {
@@ -165,6 +187,7 @@ MRGrammar_t escd4_grammar(int64_t n_par, int64_t n_bra, bool has_normal,
 #undef STEP
 #undef KEEP
 #undef FROM_S
+#undef PAT
 #undef RULE
 #undef S_
 #undef B
