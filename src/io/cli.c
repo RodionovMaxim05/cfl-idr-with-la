@@ -17,6 +17,7 @@ void print_usage(const char *prog) {
 			"  project      Projection grammar\n"
 			"  exclude      Exclusion grammar\n"
 			"  all          Comprehensive grammar\n"
+			"  escd4        Comprehensive with escd4 tree automata\n"
 			"  parityD      On-demand parity grammar\n"
 			"  on-demand    On-demand combined method\n"
 			"\n"
@@ -25,6 +26,8 @@ void print_usage(const char *prog) {
 			"  -q           Quiet mode — suppress pair output\n"
 			"  -valueflow   Enable value-flow specific optimizations and "
 			"constraints (`{s | s = [i ∗ ]i}`)\n"
+			"  -all-roots   All-roots refinement of converged components\n"
+			"  -hull        Parity hull filter on each side\n"
 			"  -h           Show this help message\n",
 			prog);
 }
@@ -51,6 +54,9 @@ static IdrGrammarType grammar_name_to_type(const char *grammar) {
 	if (strcmp(grammar, "all") == 0) {
 		return IDR_ALL;
 	}
+	if (strcmp(grammar, "escd4") == 0) {
+		return IDR_ESCD4;
+	}
 	if (strcmp(grammar, "parityD") == 0) {
 		return IDR_PARITY;
 	}
@@ -66,6 +72,8 @@ int parse_args(Args *out, int argc, char *argv[]) {
 	const char *output_path = NULL;
 	int quiet = 0;
 	int valueflow = 0;
+	int all_roots = 0;
+	int hull = 0;
 
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "-h") == 0) {
@@ -81,6 +89,10 @@ int parse_args(Args *out, int argc, char *argv[]) {
 			quiet = 1;
 		} else if (strcmp(argv[i], "-valueflow") == 0) {
 			valueflow = 1;
+		} else if (strcmp(argv[i], "-all-roots") == 0) {
+			all_roots = 1;
+		} else if (strcmp(argv[i], "-hull") == 0) {
+			hull = 1;
 		} else if (graph_file_path == NULL) {
 			graph_file_path = argv[i];
 		} else if (grammar_str == NULL) {
@@ -125,5 +137,7 @@ int parse_args(Args *out, int argc, char *argv[]) {
 	out->valueflow = valueflow;
 	out->on_demand = on_demand;
 	out->parity_d = parity_d;
+	out->all_roots = all_roots;
+	out->hull = hull;
 	return 1;
 }

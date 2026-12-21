@@ -41,6 +41,8 @@
  * checks.
  * @param[in]  cache             Cache for storing/retrieving intermediate
  * results.
+ * @param[in]  roots             Optional: the pairs allowed as roots of edge
+ * extraction and in `out_reachability` (NULL: all; not with `target_path`).
  * @param[out] out_reachability  Output matrix: reachability via start symbol.
  * @param[out] out_edges         Array of edge matrices extracted for each
  * terminal.
@@ -54,5 +56,5 @@
  */
 GrB_Info run_cfl_step(const IdrGraph *graph, MRGrammar_t grammar,
 					  uint32_t grammar_tag, const TargetPath *target_path,
-					  MRCache *cache, GrB_Matrix *out_reachability,
+					  MRCache *cache, GrB_Matrix roots, GrB_Matrix *out_reachability,
 					  GrB_Matrix **out_edges, bool *target_found);
