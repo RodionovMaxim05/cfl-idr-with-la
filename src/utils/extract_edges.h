@@ -10,6 +10,82 @@
  * computing all-pairs results. This enables efficient incremental analysis when
  * only specific reachability questions need to be answered.
  */
+/**
+ * @brief Lightweight zero-copy HyperCSR view of a nonterminal path matrix.
+ *
+ * Wraps unpacked GraphBLAS HyperCSR array pointers for hyper-sparse element lookup
+ * with optional bucket indexing, and tracks visited matrix entries using a bitset to
+ * prevent redundant traversals during DFS.
+ */
+typedef struct {
+	GrB_Matrix mat;	   // Handle to the underlying GraphBLAS matrix
+	GrB_Index *Ap;	   // HyperCSR column start pointers array
+	GrB_Index *Ah;	   // HyperCSR active row indices array
+	GrB_Index *Aj;	   // HyperCSR column indices array
+	AllPathsElem *Ax;  // Array of path reconstruction elements
+	GrB_Index Ap_size; // Allocated size of column pointers array
+	GrB_Index Ah_size; // Allocated size of active row indices array
+	GrB_Index Aj_size; // Allocated size of column indices array
+	GrB_Index Ax_size; // Allocated size of element values array
+	GrB_Index nvec;	   // Number of non-empty rows in the hyper-sparse matrix
+	GrB_Index nnz;	   // Total number of non-zero entries in the matrix
+	bool iso;		   // True if all non-zero entries share a single iso-value
+	bool open;		   // True if the view currently holds unpacked pointers
+	uint64_t *visited; // Bitset tracking visited non-zero entries (1 bit per entry)
+	uint32_t
+		*bstart;	// Array of bucket start indices in Ah for accelerated row lookup
+	uint32_t shift; // Bitwise shift amount for bucket index calculation
+	GrB_Index nbuckets; // Total number of allocated lookup buckets
+} PathsView;
+
+/**
+ * @brief Binary rule A -> B C without the left-hand side symbol A (stored grouped by
+ * A).
+ */
+typedef struct {
+	int32_t B; // First symbol on the right-hand side
+	int32_t C; // Second symbol on the right-hand side
+} BinRule;
+
+/**
+ * @brief CSR-like index of binary rules grouped by the left-hand nonterminal A.
+ *
+ * Rules of nonterminal A are located at `rules[offset[A] .. offset[A + 1])`.
+ */
+typedef struct {
+	BinRule *rules; // Binary rules sorted by left-hand nonterminal
+	size_t *offset; // nonterms_count + 1 offsets into `rules`
+} BinaryIndex;
+
+/**
+ * @brief Represents a terminal production rule (A -> a).
+ */
+typedef struct {
+	int32_t term; // Target terminal index (prod_A of the rule)
+} TermRule;
+
+/**
+ * @brief Lookup entry containing all terminal production rules for a specific
+ * nonterminal.
+ */
+typedef struct {
+	TermRule *term_rules; // Array of terminal production rules
+	int32_t term_count;	  // Number of terminal rules for this nonterminal
+} NontermRules;
+
+NontermRules *build_grammar_index(const MRGrammar_t *g);
+void free_grammar_index(NontermRules *idx, int64_t nonterms_count);
+
+GrB_Info paths_view_open(PathsView *v, GrB_Matrix mat, GrB_Index n);
+GrB_Info paths_view_close(PathsView *v);
+bool paths_view_find_row_range(const PathsView *v, GrB_Index row_idx,
+							   GrB_Index *out_l, GrB_Index *out_h);
+bool paths_view_find_elem(const PathsView *v, GrB_Index row_idx, GrB_Index col_idx,
+						  GrB_Index *out_idx);
+GrB_Info build_binary_index(BinaryIndex *bi, const MRGrammar_t *g,
+							GrB_Matrix *paths);
+void free_binary_index(BinaryIndex *bi);
+
 typedef struct {
 	GrB_Index src; // Source vertex index
 	GrB_Index tgt; // Target vertex index

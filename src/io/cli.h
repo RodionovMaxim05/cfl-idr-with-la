@@ -29,6 +29,7 @@ typedef struct {
 	int valueflow; // Non-zero to enable value-flow constraints (flag: `-valueflow`)
 	int on_demand; // Non-zero for on-demand two-phase refinement
 	int parity_d;  // Non-zero for parity-only on-demand mode (PARD)
+	int all_roots; // Non-zero for all-roots refinement (flag: `-all-roots`)
 } Args;
 
 /**
