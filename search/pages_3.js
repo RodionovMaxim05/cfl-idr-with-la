@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['with_20la_0',['cfl-idr-with-la',['../index.html',1,'']]]
+  ['documentation_0',['Documentation',['../index.html#autotoc_md5',1,'']]]
 ];
